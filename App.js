@@ -363,6 +363,7 @@ export default function App() {
                     </View>
                   </View>
                   <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }} numberOfLines={1}>{allPositions || '-'}</Text>
+                  {!!p.skills && <Text style={{ color: C.text, fontSize: 12, marginTop: 4, fontWeight: '500' }} numberOfLines={1}>ทักษะ: {p.skills}</Text>}
                   <Text style={{ color: C.muted, fontSize: 11, marginTop: 6, letterSpacing: 0.3 }} numberOfLines={1}>{t.exp}: {p.experience || 0} {t.yrs} / {fmtProvince(p.province, lang)} / {fmtMoney(p.rate, lang)}</Text>
                 </View>
               </View>
