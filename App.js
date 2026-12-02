@@ -1,0 +1,857 @@
+import 'react-native-url-polyfill/auto';
+import React, { useState, useEffect, useMemo } from 'react';
+import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = 'https://pyrpezaxrnzktiscivnz.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5cnBlemF4cm56a3Rpc2Npdm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDM2MDYsImV4cCI6MjExMTY3OTYwNn0.Si9uH8WbOlVVogjhJej7rBlM7lwHP57zdy0927xC410';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+});
+
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') supabase.auth.startAutoRefresh();
+  else supabase.auth.stopAutoRefresh();
+});
+
+const DEPARTMENTS = {
+  'Direction': { en: 'Direction', th: 'กำกับ', list: ['Director', '1st AD', '2nd AD', 'Screenwriter / Script Writer', 'Script / Continuity', 'Slate', 'Report', 'Creative'] },
+  'Production': { en: 'Production', th: 'อำนวยการผลิต', list: ['Producer', 'Line Producer', 'Production Manager', 'Production Coordinator', 'Location Manager', 'Casting', 'PA'] },
+  'Location': { en: 'Location', th: 'โลเคชั่น', list: ['Location Manager', 'Location Scout', 'Unit Manager', 'Site Coordinator'] },
+  'Camera': { en: 'Camera', th: 'กล้อง', list: ['DOP', 'Camera Operator', '1st AC (Focus Puller)', '2nd AC', 'DIT', 'Steadicam / Gimbal Operator', 'Drone Pilot', 'Still / BTS Photographer'] },
+  'Lighting & Grip': { en: 'Lighting & Grip', th: 'ไฟ & กริป', list: ['Gaffer', 'Best Boy', 'Electrician', 'Key Grip', 'Grip'] },
+  'Sound': { en: 'Sound', th: 'เสียง', list: ['Production Sound Mixer', 'Boom Operator'] },
+  'Art': { en: 'Art', th: 'ศิลป์', list: ['Production Designer', 'Art Director', 'Set Dresser', 'Props Master', 'Art Assistant'] },
+  'Wardrobe & MUA': { en: 'Wardrobe & MUA', th: 'คอสตูม & แต่งหน้า', list: ['Stylist', 'Wardrobe', 'Makeup Artist', 'Hair Stylist', 'SFX Makeup'] },
+  'Catering & Transport': { en: 'Catering & Transport', th: 'อาหาร & ขนส่ง', list: ['Catering', 'Van Driver / Transport'] },
+  'Post Production': { en: 'Post Production', th: 'โพสต์โปรดักชั่น', list: ['Editor', 'Colorist', 'VFX Artist', 'Motion Graphic', 'Sound Designer', 'Composer'] },
+  'Rental Vendor': { en: 'Equipment Rental', th: 'บริษัทให้เช่าอุปกรณ์', list: ['Camera Rental', 'Lighting Rental', 'Sound Rental', 'Grip & Studio Rental', 'Generator / Truck Rental', 'Walkie Talkie Rental'] },
+  'Actor': { en: 'Actor & Extra', th: 'นักแสดง & เอ็กซ์ตร้า', list: ['Lead Actor', 'Supporting Actor', 'Extra / Background', 'Stunt'] },
+  'Other': { en: 'Other', th: 'อื่นๆ', list: ['Other Position'] }
+};
+
+const ENGLISH_LEVELS = [
+  { key: 'None', label: 'ไม่ได้ (None)' },
+  { key: 'Basic', label: 'พอได้ / สื่อสารพื้นฐาน (Basic)' },
+  { key: 'Good', label: 'ดี / ทำงานร่วมกับชาวต่างชาติได้ (Good)' },
+  { key: 'Fluent', label: 'คล่องแคล่ว / เจ้าของภาษา (Fluent)' }
+];
+
+const PROVINCES_MAP = {
+  'กรุงเทพมหานคร': 'Bangkok', 'กระบี่': 'Krabi', 'กาญจนบุรี': 'Kanchanaburi', 'กาฬสินธุ์': 'Kalasin', 'กำแพงเพชร': 'Kamphaeng Phet',
+  'ขอนแก่น': 'Khon Kaen', 'จันทบุรี': 'Chanthaburi', 'ฉะเชิงเทรา': 'Chachoengsao', 'ชลบุรี': 'Chonburi', 'ชัยนาท': 'Chai Nat',
+  'ชัยภูมิ': 'Chaiyaphum', 'ชุมพร': 'Chumphon', 'ตรัง': 'Trang', 'ตราด': 'Trat', 'ตาก': 'Tak',
+  'นครนายก': 'Nakhon Nayok', 'นครปฐม': 'Nakhon Pathom', 'นครพนม': 'Nakhon Phanom', 'นครราชสีมา': 'Nakhon Ratchasima', 'นครศรีธรรมราช': 'Nakhon Si Thammarat',
+  'นครสวรรค์': 'Nakhon Sawan', 'นนทบุรี': 'Nonthaburi', 'นราธิวาส': 'Narathiwat', 'น่าน': 'Nan', 'บึงกาฬ': 'Bueng Kan',
+  'บุรีรัมย์': 'Buri Ram', 'ปทุมธานี': 'Pathum Thani', 'ประจวบคีรีขันธ์': 'Prachuap Khiri Khan', 'ปราจีนบุรี': 'Prachin Buri', 'ปัตตานี': 'Pattani',
+  'พระนครศรีอยุธยา': 'Ayutthaya', 'พะเยา': 'Phayao', 'พังงา': 'Phang Nga', 'พัทลุง': 'Phatthalung', 'พิจิตร': 'Phichit',
+  'พิษณุโลก': 'Phitsanulok', 'ภูเก็ต': 'Phuket', 'มหาสารคาม': 'Maha Sarakham', 'มุกดาหาร': 'Mukdahan', 'ยะลา': 'Yala',
+  'ยโสธร': 'Yasothon', 'ระนอง': 'Ranong', 'ระยอง': 'Rayong', 'ราชบุรี': 'Ratchaburi', 'ร้อยเอ็ด': 'Roi Et',
+  'ลพบุรี': 'Lopburi', 'ลำปาง': 'Lampang', 'ลำพูน': 'Lamphun', 'ศรีสะเกษ': 'Sisaket', 'สกลนคร': 'Sakon Nakhon',
+  'สงขลา': 'Songkhla', 'สตูล': 'Satun', 'สมุทรปราการ': 'Samut Prakan', 'สมุทรสงคราม': 'Samut Songkhram', 'สมุทรสาคร': 'Samut Sakhon',
+  'สระบุรี': 'Saraburi', 'สระแก้ว': 'Sa Kaeo', 'สิงห์บุรี': 'Sing Buri', 'สุพรรณบุรี': 'Suphan Buri', 'สุราษฎร์ธานี': 'Surat Thani',
+  'สุรินทร์': 'Surin', 'สุโขทัย': 'Sukhothai', 'หนองคาย': 'Nong Khai', 'หนองบัวลำภู': 'Nong Bua Lam Phu', 'อำนาจเจริญ': 'Amnat Charoen',
+  'อุดรธานี': 'Udon Thani', 'อุตรดิตถ์': 'Uttaradit', 'อุทัยธานี': 'Uthai Thani', 'อุบลราชธานี': 'Ubon Ratchathani', 'อ่างทอง': 'Ang Thong',
+  'เชียงราย': 'Chiang Rai', 'เชียงใหม่': 'Chiang Mai', 'เพชรบุรี': 'Phetchaburi', 'เพชรบูรณ์': 'Phetchabun', 'เลย': 'Loei',
+  'แพร่': 'Phrae', 'แม่ฮ่องสอน': 'Mae Hong Son', 'ทั่วไทย / ต่างประเทศ': 'Thailand / International'
+};
+
+const PROVINCES = Object.keys(PROVINCES_MAP);
+
+const T = {
+  en: {
+    subtitle: 'ตลาดนัดคนกอง', myProfile: 'Profile', login: 'Login',
+    search: 'Search name, skills, position...',
+    allDepts: 'All Depts', allProvinces: 'All Provinces', allEng: 'All Eng Skills', found: 'Found', crewMembers: 'people',
+    exp: 'Exp', yrs: 'yrs', rate: 'Rate', province: 'Province', favoritesTab: '★ Favorites',
+    selectDept: 'Department:', mainPos: 'Position:', noneSelected: 'None',
+    customPosPlaceholder: 'Enter position...', uploadPhoto: 'Upload Photo',
+    namePlaceholder: 'Full name (Thai/Nick) *',
+    engNamePlaceholder: 'English Name (e.g. John Doe)',
+    engSkillLabel: 'English Communication Skill:',
+    experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (THB)', pickProvince: 'Province:',
+    phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
+    saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
+    editProfile: 'Edit Profile', cancelEdit: 'Cancel',
+    consentText: 'I consent to display my professional profile on crewbase.th (PDPA).',
+    hideProfile: 'Hide profile temporarily',
+    loggedInAs: 'Logged in as', logout: 'Log out', deleteProfile: 'Delete profile',
+    confirmDelete: 'Delete permanently?', cancel: 'Cancel', del: 'Delete',
+    loginTitle: 'Log in', signupTitle: 'Sign up', email: 'Email', password: 'Password',
+    toSignup: "Create account", toLogin: 'Log in',
+    authInvalid: 'Please enter valid email & password.',
+    checkEmail: 'Please check your email to confirm.',
+    alert: 'Notice', nameRequired: 'Please enter your name.', consentRequired: 'Please accept PDPA consent.',
+    saved: 'Saved successfully!', loadFail: 'Load failed', yourProfile: '(Your profile)',
+    feedbackTitle: 'Feedback', feedbackDesc: 'Send us your thoughts or bug report.',
+    feedbackName: 'Name (Optional)', feedbackContact: 'Contact (Optional)',
+    feedbackMsg: 'Message *', sendFeedback: 'Send', feedbackSuccess: 'Thank you for your feedback!',
+    policyTitle: 'Terms & Privacy Policy'
+  },
+  th: {
+    subtitle: 'ตลาดนัดคนกอง', myProfile: 'โปรไฟล์', login: 'เข้าสู่ระบบ',
+    search: 'ค้นหา ชื่อ, ทักษะ, ตำแหน่ง...',
+    allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', found: 'พบ', crewMembers: 'คน',
+    exp: 'ประสบการณ์', yrs: 'ปี', rate: 'เรทค่าตัว', province: 'จังหวัด', favoritesTab: '★ คนโปรด',
+    selectDept: 'เลือกแผนก:', mainPos: 'ตำแหน่ง:', noneSelected: 'ยังไม่เลือก',
+    customPosPlaceholder: 'ระบุตำแหน่ง...', uploadPhoto: 'อัปโหลดรูปภาพ',
+    namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
+    engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
+    engSkillLabel: 'ทักษะภาษาอังกฤษ:',
+    experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทต่อวัน (บาท)', pickProvince: 'จังหวัด:',
+    phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
+    saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
+    editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
+    consentText: 'ยินยอมให้แสดงโปรไฟล์บนระบบ (ตามกฎหมาย PDPA)',
+    hideProfile: 'ซ่อนโปรไฟล์ชั่วคราว',
+    loggedInAs: 'เข้าสู่ระบบด้วย', logout: 'ออกจากระบบ', deleteProfile: 'ลบโปรไฟล์',
+    confirmDelete: 'ต้องการลบโปรไฟล์ใช่หรือไม่?', cancel: 'ยกเลิก', del: 'ลบ',
+    loginTitle: 'เข้าสู่ระบบ', signupTitle: 'สมัครสมาชิก', email: 'อีเมล', password: 'รหัสผ่าน',
+    toSignup: 'สมัครสมาชิก', toLogin: 'เข้าสู่ระบบ',
+    authInvalid: 'กรุณากรอกอีเมลและรหัสผ่านให้ถูกต้อง',
+    checkEmail: 'กรุณายืนยันตัวตนผ่านอีเมล',
+    alert: 'แจ้งเตือน', nameRequired: 'กรุณากรอกชื่อ', consentRequired: 'กรุณายอมรับเงื่อนไข PDPA',
+    saved: 'บันทึกสำเร็จ', loadFail: 'โหลดไม่สำเร็จ', yourProfile: '(โปรไฟล์ของคุณ)',
+    feedbackTitle: 'ข้อเสนอแนะ', feedbackDesc: 'แจ้งปัญหาหรือแนะนำติชม',
+    feedbackName: 'ชื่อ (ไม่บังคับ)', feedbackContact: 'ช่องทางติดต่อ (ไม่บังคับ)',
+    feedbackMsg: 'ข้อความ *', sendFeedback: 'ส่งข้อความ', feedbackSuccess: 'ส่งข้อความเรียบร้อย ขอบคุณครับ',
+    policyTitle: 'เงื่อนไขและนโยบายความเป็นส่วนตัว'
+  }
+};
+
+const deptKeyOf = (pos) => Object.keys(DEPARTMENTS).find((k) => DEPARTMENTS[k].list.includes(pos)) ?? 'Other';
+const fmtMoney = (n, lang) => n ? `${Number(n).toLocaleString('th-TH')} ฿` : (lang === 'th' ? 'ตามตกลง' : 'Negotiable');
+const fmtProvince = (p, lang) => lang === 'en' ? (PROVINCES_MAP[p] || p) : p;
+
+const MINIMAL_THEMES = {
+  light: { bg: '#ffffff', panel: '#ffffff', card: '#ffffff', line: '#111111', text: '#111111', muted: '#666666', accent: '#111111', primary: '#111111', danger: '#ff3b30', isDark: false },
+  dark: { bg: '#000000', panel: '#000000', card: '#000000', line: '#333333', text: '#ffffff', muted: '#888888', accent: '#ffffff', primary: '#ffffff', danger: '#ff453a', isDark: true }
+};
+
+export default function App() {
+  const [lang, setLang] = useState('th');
+  const [darkMode, setDarkMode] = useState(false);
+  const [screen, setScreen] = useState('home');
+  const [selectedId, setSelectedId] = useState(null);
+  const [session, setSession] = useState(null);
+
+  const [crew, setCrew] = useState([]);
+  const [favorites, setFavorites] = useState([]);
+  const [showOnlyFavs, setShowOnlyFavs] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [q, setQ] = useState('');
+  const [dept, setDept] = useState('');
+  const [pos, setPos] = useState('');
+  const [provFilter, setProvFilter] = useState('');
+  const [engFilter, setEngFilter] = useState('');
+
+  const t = T[lang];
+  const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
+    loadCrew();
+    loadFavorites();
+  }, []);
+
+  async function loadCrew() {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('crew_profiles')
+        .select('*')
+        .eq('is_hidden', false);
+      if (error) Alert.alert(t.loadFail, `${error.code || ''}\n${error.message}`);
+      if (data) {
+        const shuffled = [...data].sort(() => Math.random() - 0.5);
+        setCrew(shuffled);
+      }
+    } catch (e) {
+      Alert.alert('Exception Error', e.message);
+    }
+    setLoading(false);
+  }
+
+  async function loadFavorites() {
+    try {
+      const saved = await AsyncStorage.getItem('crew_favorites');
+      if (saved) setFavorites(JSON.parse(saved));
+    } catch (e) {}
+  }
+
+  async function toggleFavorite(id) {
+    try {
+      let updated;
+      if (favorites.includes(id)) {
+        updated = favorites.filter(favId => favId !== id);
+      } else {
+        updated = [...favorites, id];
+      }
+      setFavorites(updated);
+      await AsyncStorage.setItem('crew_favorites', JSON.stringify(updated));
+    } catch (e) {}
+  }
+
+  const list = useMemo(() => {
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return crew.filter((p) => {
+      if (showOnlyFavs && !favorites.includes(p.id)) return false;
+      const positions = [p.position, ...(p.other_positions ?? [])].filter(Boolean);
+      if (dept && !positions.some((x) => deptKeyOf(x) === dept)) return false;
+      if (pos && !positions.includes(pos)) return false;
+      if (provFilter && p.province !== provFilter) return false;
+      if (engFilter && p.english_skill !== engFilter) return false;
+      if (words.length) {
+        const hay = [p.name, p.english_name, p.nickname, ...positions, p.skills, p.province].join(' ').toLowerCase();
+        if (!words.every((w) => hay.includes(w))) return false;
+      }
+      return true;
+    });
+  }, [crew, favorites, showOnlyFavs, q, dept, pos, provFilter, engFilter]);
+
+  const goHome = () => { setScreen('home'); loadCrew(); };
+
+  if (screen === 'auth') return <AuthScreen lang={lang} C={C} onBack={goHome} onDone={() => setScreen('me')} />;
+  if (screen === 'me' && session) return <MeScreen lang={lang} C={C} session={session} onBack={goHome} goToPolicy={() => setScreen('policy')} />;
+  if (screen === 'policy') return <PolicyScreen lang={lang} C={C} onBack={() => setScreen('me')} />;
+  if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
+  if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
+
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <StatusBar style={C.isDark ? 'light' : 'dark'} />
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <View>
+          <Text style={[s.h1, { color: '#ff7a00' }]}>CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text></Text>
+          <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
+        </View>
+        <View style={s.row}>
+          <Pressable onPress={() => setScreen('feedback')} style={[s.iconBtn, { borderColor: C.line, marginRight: 4 }]}>
+            <Text style={{ color: C.text }}>💬</Text>
+          </Pressable>
+          <Pressable onPress={() => setDarkMode(!darkMode)} style={[s.iconBtn, { borderColor: C.line }]}>
+            <Text style={{ color: C.text }}>{darkMode ? '○' : '●'}</Text>
+          </Pressable>
+          <Pressable onPress={() => setLang(lang === 'th' ? 'en' : 'th')} style={[s.iconBtn, { borderColor: C.line, marginLeft: 4 }]}>
+            <Text style={{ color: C.text, fontWeight: '700', fontSize: 11 }}>{lang === 'th' ? 'EN' : 'TH'}</Text>
+          </Pressable>
+          <Pressable onPress={() => setScreen(session ? 'me' : 'auth')} style={[s.profileBtn, { backgroundColor: C.text, marginLeft: 8 }]}>
+            <Text style={{ color: C.bg, fontWeight: '600', fontSize: 12 }}>{session ? t.myProfile : t.login}</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <FlatList
+        data={list}
+        keyExtractor={(p) => String(p.id)}
+        contentContainerStyle={{ padding: 16 }}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={loadCrew} tintColor={C.text} />}
+        ListHeaderComponent={
+          <View>
+            <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 16 }]} />
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
+              <MinimalChip label={t.allProvinces} active={!provFilter} onPress={() => setProvFilter('')} C={C} />
+              {PROVINCES.map((prov) => (
+                <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={provFilter === prov} onPress={() => setProvFilter(provFilter === prov ? '' : prov)} C={C} />
+              ))}
+            </ScrollView>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              <MinimalChip label={t.allEng} active={!engFilter} onPress={() => setEngFilter('')} C={C} />
+              {ENGLISH_LEVELS.map((lvl) => (
+                <MinimalChip key={lvl.key} label={lvl.label} active={engFilter === lvl.key} onPress={() => setEngFilter(engFilter === lvl.key ? '' : lvl.key)} C={C} />
+              ))}
+            </ScrollView>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
+              {Object.keys(DEPARTMENTS).map((d) => (
+                <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => { setDept(d); setPos(''); }} C={C} />
+              ))}
+            </ScrollView>
+
+            {!!dept && (
+              <View style={[s.wrap, { marginBottom: 8 }]}>
+                {DEPARTMENTS[dept].list.map((p) => (
+                  <MinimalChip key={p} label={p} active={pos === p} onPress={() => setPos(pos === p ? '' : p)} C={C} />
+                ))}
+              </View>
+            )}
+            <Text style={{ color: C.muted, fontSize: 12, marginBottom: 12, letterSpacing: 0.5 }}>{t.found} {list.length} {t.crewMembers}</Text>
+          </View>
+        }
+        renderItem={({ item: p }) => {
+          const isFav = favorites.includes(p.id);
+          return (
+            <Pressable style={[s.card, { borderColor: C.line }]} onPress={() => { setSelectedId(p.id); setScreen('detail'); }}>
+              <View style={[s.row, { alignItems: 'flex-start' }]}>
+                <Avatar uri={p.avatar} name={p.name} size={44} C={C} />
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <View style={[s.row, { justifyContent: 'space-between' }]}>
+                    <View style={[s.row, { flex: 1, marginRight: 8 }]}>
+                      <Text style={{ color: C.text, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>
+                        {p.name} {p.english_name ? `(${p.english_name})` : ''}
+                      </Text>
+                      <Pressable onPress={(e) => { e.stopPropagation(); toggleFavorite(p.id); }} style={{ paddingLeft: 6 }}>
+                        <Text style={{ fontSize: 18, color: isFav ? '#ffcc00' : C.muted }}>{isFav ? '★' : '☆'}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                  <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }}>{p.position || '-'}</Text>
+                  <Text style={{ color: C.muted, fontSize: 11, marginTop: 6, letterSpacing: 0.3 }}>{t.exp}: {p.experience || 0} {t.yrs} / {fmtProvince(p.province, lang)} / {fmtMoney(p.rate, lang)}</Text>
+                </View>
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+    </SafeAreaView>
+  );
+}
+
+function PolicyScreen({ lang, C, onBack }) {
+  const t = T[lang];
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.policyTitle}</Text>
+        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>1. เงื่อนไขการใช้งาน (Terms of Service)</Text>
+        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
+          แอปพลิเคชัน Crewbase.th เป็นเพียงสื่อกลางในการเชื่อมโยงข้อมูลระหว่างผู้หางานในวงการบันเทิงและผู้ว่าจ้าง ทางแพลตฟอร์มไม่มีส่วนเกี่ยวข้องกับการตกลงค่าจ้าง สัญญาจ้าง หรือข้อพิพาทใดๆ ที่เกิดขึ้นระหว่างผู้ใช้งานทั้งสองฝ่าย ผู้ใช้งานต้องใช้วิจารณญาณและตรวจสอบความถูกต้องด้วยตนเอง
+        </Text>
+
+        <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>2. นโยบายความเป็นส่วนตัว (Privacy Policy & PDPA)</Text>
+        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
+          เรามีความเคารพและให้ความสำคัญต่อความเป็นส่วนตัวของท่าน ข้อมูลส่วนบุคคลที่ท่านกรอก (เช่น ชื่อ, เบอร์โทร, อีเมล, รูปถ่าย และข้อมูลการทำงาน) จะถูกจัดเก็บและแสดงผลบนแพลตฟอร์มเพื่อประโยชน์ในการติดต่อประสานงานหางานเท่านั้น ท่านสามารถแก้ไขหรือลบโปรไฟล์ของท่านได้ตลอดเวลาผ่านทางเมนูโปรไฟล์
+        </Text>
+
+        <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>3. กฎระเบียบการใช้งานเนื้อหา (User Content)</Text>
+        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
+          ห้ามผู้ใช้งานโพสต์ข้อมูลเท็จ ภาพลามกอนาจาร เนื้อหาที่ผิดกฎหมาย หรือละเมิดลิขสิทธิ์ผู้อื่น ทางผู้ดูแลระบบ (Admin) มีสิทธิ์ในการลบโปรไฟล์หรือระงับบัญชีผู้ใช้ทันทีหากพบการกระทำผิดเงื่อนไขโดยไม่ต้องแจ้งให้ทราบล่วงหน้า
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function FeedbackScreen({ lang, C, session, onBack }) {
+  const t = T[lang];
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+
+  async function send() {
+    if (!message.trim()) {
+      Alert.alert(t.alert, 'กรุณากรอกข้อความ');
+      return;
+    }
+    setSending(true);
+    try {
+      const { error } = await supabase.from('feedback').insert([{
+        user_id: session ? session.user.id : null,
+        name: name.trim() || null,
+        contact: contact.trim() || null,
+        message: message.trim()
+      }]);
+      if (error) throw error;
+      Alert.alert(t.alert, t.feedbackSuccess, [{ text: 'OK', onPress: onBack }]);
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
+
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <Text style={[s.h1, { color: C.text }]}>{t.feedbackTitle}</Text>
+        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16 }}>{t.feedbackDesc}</Text>
+
+        <TextInput placeholder={t.feedbackName} placeholderTextColor={C.muted} value={name} onChangeText={setName} style={inputStyle} />
+        <TextInput placeholder={t.feedbackContact} placeholderTextColor={C.muted} value={contact} onChangeText={setContact} style={inputStyle} />
+        <TextInput placeholder={t.feedbackMsg} placeholderTextColor={C.muted} value={message} onChangeText={setMessage} multiline numberOfLines={5} style={[inputStyle, { height: 120, textAlignVertical: 'top' }]} />
+
+        <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 10 }]} onPress={send} disabled={sending}>
+          <Text style={[s.btnText, { color: C.bg }]}>{sending ? t.saving : t.sendFeedback}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function AuthScreen({ lang, C, onBack, onDone }) {
+  const t = T[lang];
+  const [mode, setMode] = useState('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    const e = email.trim().toLowerCase();
+    if (!e.includes('@') || password.length < 6) {
+      Alert.alert(t.alert, t.authInvalid);
+      return;
+    }
+    setBusy(true);
+    try {
+      if (mode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({ email: e, password });
+        if (error) throw error;
+        if (!data.session) {
+          Alert.alert(t.alert, t.checkEmail);
+          setMode('login');
+          return;
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: e, password });
+        if (error) throw error;
+      }
+      onDone();
+    } catch (err) {
+      Alert.alert('Error', err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
+
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <Text style={[s.h1, { color: C.text }]}>{mode === 'login' ? t.loginTitle : t.signupTitle}</Text>
+        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+        <TextInput placeholder={t.email} placeholderTextColor={C.muted} value={email} onChangeText={setEmail}
+          autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={inputStyle} />
+        <TextInput placeholder={t.password} placeholderTextColor={C.muted} value={password} onChangeText={setPassword}
+          secureTextEntry autoCapitalize="none" style={inputStyle} />
+
+        <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 6 }]} onPress={submit} disabled={busy}>
+          <Text style={[s.btnText, { color: C.bg }]}>{busy ? t.saving : (mode === 'login' ? t.loginTitle : t.signupTitle)}</Text>
+        </Pressable>
+
+        <Pressable onPress={() => setMode(mode === 'login' ? 'signup' : 'login')} style={{ alignItems: 'center', marginTop: 12 }}>
+          <Text style={{ color: C.text, fontWeight: '500', fontSize: 13, textDecorationLine: 'underline' }}>{mode === 'login' ? t.toSignup : t.toLogin}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', position: '', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', avatar: '' };
+
+function MeScreen({ lang, C, session, onBack, goToPolicy }) {
+  const t = T[lang];
+  const userId = session.user.id;
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [isEditing, setIsEditing] = useState(false);
+  const [profileId, setProfileId] = useState(null);
+  const [f, setF] = useState(EMPTY_FORM);
+  const [dept, setDept] = useState('Direction');
+  const [customPos, setCustomPos] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
+
+  useEffect(() => { loadMine(); }, []);
+
+  async function loadMine() {
+    setLoadingProfile(true);
+    const { data, error } = await supabase.from('crew_profiles').select('*').eq('user_id', userId).maybeSingle();
+    if (error) Alert.alert(t.loadFail, error.message);
+    if (data) {
+      const d = data.position ? deptKeyOf(data.position) : 'Direction';
+      setProfileId(data.id);
+      setDept(d);
+      setCustomPos(d === 'Other' ? (data.position || '') : '');
+      setF({
+        name: data.name || '',
+        english_name: data.english_name || '',
+        english_skill: data.english_skill || 'None',
+        position: d === 'Other' ? '' : (data.position || ''),
+        experience: data.experience ? String(data.experience) : '',
+        rate: data.rate ? String(data.rate) : '',
+        province: data.province || '',
+        phone: data.phone || '',
+        email: data.email || '',
+        line_id: data.line_id || '',
+        skills: data.skills || '',
+        avatar: data.avatar || '',
+      });
+      setHidden(!!data.is_hidden);
+      setConsent(true);
+    }
+    setLoadingProfile(false);
+  }
+
+  async function pickImage() {
+    if (!isEditing) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.5,
+      });
+      if (!result.canceled) up('avatar')(result.assets[0].uri);
+    } catch (e) {
+      Alert.alert('Error', e.message);
+    }
+  }
+
+  async function uploadImageIfNeeded(uri) {
+    if (!uri || uri.startsWith('http')) return uri;
+    try {
+      const response = await fetch(uri);
+      const blob = await response.blob();
+      const ext = uri.split('.').pop().toLowerCase() || 'jpg';
+      const fileName = `${userId}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, {
+        contentType: `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+        upsert: true
+      });
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
+      return data.publicUrl;
+    } catch (e) {
+      console.log('Upload image error:', e.message);
+      return uri;
+    }
+  }
+
+  async function save() {
+    if (!f.name.trim()) { Alert.alert(t.alert, t.nameRequired); return; }
+    if (!consent) { Alert.alert(t.alert, t.consentRequired); return; }
+
+    setSaving(true);
+    try {
+      const avatarUrl = await uploadImageIfNeeded(f.avatar);
+
+      const payload = {
+        user_id: userId,
+        name: f.name.trim(),
+        english_name: f.english_name ? f.english_name.trim() : null,
+        english_skill: f.english_skill || 'None',
+        position: dept === 'Other' ? customPos.trim() : (f.position || ''),
+        experience: parseInt(f.experience) || 0,
+        rate: parseInt(f.rate) || 0,
+        province: f.province || null,
+        phone: f.phone || null,
+        email: f.email || null,
+        line_id: f.line_id || null,
+        skills: f.skills || null,
+        avatar: avatarUrl || null,
+        is_hidden: hidden,
+        updated_at: new Date().toISOString(),
+      };
+
+      const { error } = profileId
+        ? await supabase.from('crew_profiles').update(payload).eq('id', profileId)
+        : await supabase.from('crew_profiles').insert([payload]);
+
+      if (error) {
+        Alert.alert('Supabase Error', `${error.code || ''}\n${error.message}`);
+        return;
+      }
+      
+      setIsEditing(false);
+      await loadMine();
+    } catch (e) {
+      Alert.alert('Exception Error', e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert(t.deleteProfile, t.confirmDelete, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: t.del, style: 'destructive', onPress: async () => {
+          const { error } = await supabase.from('crew_profiles').delete().eq('id', profileId);
+          if (error) { Alert.alert('Supabase Error', error.message); return; }
+          onBack();
+        }
+      },
+    ]);
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    onBack();
+  }
+
+  const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
+
+  if (loadingProfile) {
+    return (
+      <SafeAreaView style={[s.container, { backgroundColor: C.bg, justifyContent: 'center' }]}>
+        <ActivityIndicator size="small" color={C.text} />
+      </SafeAreaView>
+    );
+  }
+
+  // --- VIEW MODE (นามบัตรดิจิทัล) ---
+  if (!isEditing) {
+    return (
+      <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+        <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+          <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.myProfile}</Text>
+          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16 }}>
+          <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
+
+          {/* Business Card View */}
+          <View style={[s.card, { borderColor: C.line, backgroundColor: C.panel, position: 'relative', overflow: 'hidden', padding: 20 }]}>
+            {/* ลายน้ำสีส้มตรงกลาง */}
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
+              <Text style={{ fontSize: 26, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
+            </View>
+
+            <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
+              {/* ฝั่งซ้าย: ข้อมูล (แสดงเฉพาะที่มีค่า) */}
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={[s.detail, { color: C.muted }]}>{t.exp}: <Text style={{ color: C.text }}>{f.experience || 0} {t.yrs}</Text></Text>
+                <Text style={[s.detail, { color: C.muted }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(f.rate, lang)}</Text></Text>
+                {!!f.province && <Text style={[s.detail, { color: C.muted }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(f.province, lang)}</Text></Text>}
+                {!!f.phone && <Text style={[s.detail, { color: C.muted }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{f.phone}</Text></Text>}
+                {!!f.email && <Text style={[s.detail, { color: C.muted }]}>Email: <Text style={{ color: C.text }}>{f.email}</Text></Text>}
+                {!!f.line_id && <Text style={[s.detail, { color: C.muted }]}>{t.lineId}: <Text style={{ color: C.text }}>{f.line_id}</Text></Text>}
+                {!!f.english_skill && f.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted }]}>Eng Skill: <Text style={{ color: C.text }}>{f.english_skill}</Text></Text>}
+                {!!f.skills && <Text style={[s.detail, { color: C.muted }]}>{t.skills}: <Text style={{ color: C.text }}>{f.skills}</Text></Text>}
+              </View>
+
+              {/* ฝั่งขวา: รูป ชื่อ ตำแหน่ง */}
+              <View style={{ width: 120, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
+                <Avatar uri={f.avatar} name={f.name} size={60} C={C} />
+                <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 8, fontSize: 15 }]}>{f.name || '-'}</Text>
+                {!!f.english_name && <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
+                <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{f.position || '-'}</Text>
+              </View>
+            </View>
+          </View>
+
+          <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 16 }]} onPress={() => setIsEditing(true)}>
+            <Text style={[s.btnText, { color: C.bg }]}>{t.editProfile}</Text>
+          </Pressable>
+
+          <Pressable onPress={goToPolicy} style={{ alignItems: 'center', marginTop: 8, marginBottom: 8 }}>
+            <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
+          </Pressable>
+
+          <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4 }]} onPress={logout}>
+            <Text style={[s.btnText, { color: C.text }]}>{t.logout}</Text>
+          </Pressable>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // --- EDIT MODE ---
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
+        <Pressable onPress={() => setIsEditing(false)}><Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text></Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+        <Pressable onPress={pickImage}>
+          <Avatar uri={f.avatar} name={f.name} size={80} C={C} placeholder="+" />
+        </Pressable>
+        <Pressable onPress={pickImage} style={[s.uploadBtn, { borderColor: C.line, alignSelf: 'center', marginBottom: 16 }]}>
+          <Text style={{ color: C.text, fontSize: 11, letterSpacing: 0.5 }}>{t.uploadPhoto}</Text>
+        </Pressable>
+
+        <TextInput placeholder={t.namePlaceholder} placeholderTextColor={C.muted} value={f.name} onChangeText={up('name')} style={inputStyle} />
+        <TextInput placeholder={t.engNamePlaceholder} placeholderTextColor={C.muted} value={f.english_name} onChangeText={up('english_name')} style={inputStyle} />
+
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.engSkillLabel}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {ENGLISH_LEVELS.map(lvl => (
+            <MinimalChip key={lvl.key} label={lvl.label} active={f.english_skill === lvl.key} onPress={() => up('english_skill')(lvl.key)} C={C} />
+          ))}
+        </ScrollView>
+
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.selectDept}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {Object.keys(DEPARTMENTS).map(d => <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => setDept(d)} C={C} />)}
+        </ScrollView>
+
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>
+          {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{dept === 'Other' ? (customPos || t.noneSelected) : (f.position || t.noneSelected)}</Text>
+        </Text>
+
+        {dept === 'Other' ? (
+          <TextInput placeholder={t.customPosPlaceholder} placeholderTextColor={C.muted} value={customPos} onChangeText={setCustomPos} style={inputStyle} />
+        ) : (
+          <View style={[s.wrap, { marginBottom: 12 }]}>
+            {DEPARTMENTS[dept].list.map(p => <MinimalChip key={p} label={p} active={f.position === p} onPress={() => up('position')(p)} C={C} />)}
+          </View>
+        )}
+
+        <TextInput placeholder={t.experienceYears} placeholderTextColor={C.muted} keyboardType="numeric" value={f.experience} onChangeText={up('experience')} style={inputStyle} />
+        <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
+
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {PROVINCES.map(prov => (
+            <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={f.province === prov} onPress={() => up('province')(prov)} C={C} />
+          ))}
+        </ScrollView>
+
+        <TextInput placeholder={t.phoneOpt} placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={up('phone')} style={inputStyle} />
+        <TextInput placeholder={t.emailOpt} placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={up('email')} style={inputStyle} />
+        <TextInput placeholder={t.lineId} placeholderTextColor={C.muted} value={f.line_id} onChangeText={up('line_id')} style={inputStyle} />
+        <TextInput placeholder={t.skills} placeholderTextColor={C.muted} value={f.skills} onChangeText={up('skills')} style={inputStyle} />
+
+        <View style={[s.row, { marginVertical: 12 }]}>
+          <Switch value={hidden} onValueChange={setHidden} trackColor={{ false: C.line, true: C.text }} />
+          <Text style={{ color: C.muted, flex: 1, marginLeft: 10, fontSize: 12 }}>{t.hideProfile}</Text>
+        </View>
+
+        <View style={[s.row, { marginVertical: 12 }]}>
+          <Switch value={consent} onValueChange={setConsent} trackColor={{ false: C.line, true: C.text }} />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={{ color: C.muted, fontSize: 12 }}>{t.consentText}</Text>
+            <Pressable onPress={goToPolicy} style={{ marginTop: 2 }}>
+              <Text style={{ color: C.text, fontSize: 11, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 12 }]} onPress={save} disabled={saving}>
+          <Text style={[s.btnText, { color: C.bg }]}>{saving ? t.saving : t.updateProfile}</Text>
+        </Pressable>
+
+        {!!profileId && (
+          <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.danger, marginTop: 8 }]} onPress={confirmDelete}>
+            <Text style={[s.btnText, { color: C.danger }]}>{t.deleteProfile}</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, onBack }) {
+  const p = crew.find(item => item.id === id);
+  const t = T[lang];
+
+  if (!p) return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <Pressable onPress={onBack} style={{ padding: 16 }}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      <Text style={{ color: C.muted, textAlign: 'center', marginTop: 50 }}>Not found</Text>
+    </SafeAreaView>
+  );
+
+  const isMine = session && p.user_id === session.user.id;
+  const isFav = favorites.includes(p.id);
+
+  return (
+    <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{p.name}</Text>
+        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20 }]}>
+          <View style={{ flex: 1 }} />
+          <Pressable onPress={() => toggleFavorite(p.id)} style={[s.row, { borderWidth: 1, borderColor: C.line, paddingHorizontal: 10, paddingVertical: 4 }]}>
+            <Text style={{ fontSize: 14, marginRight: 4, color: isFav ? '#ffcc00' : C.text }}>{isFav ? '★' : '☆'}</Text>
+            <Text style={{ color: C.text, fontWeight: '500', fontSize: 12 }}>{isFav ? 'Saved' : 'Save'}</Text>
+          </Pressable>
+        </View>
+
+        <View style={[s.card, { borderColor: C.line, backgroundColor: C.panel, position: 'relative', overflow: 'hidden', padding: 20 }]}>
+          {/* ลายน้ำสีส้มตรงกลาง */}
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
+            <Text style={{ fontSize: 26, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
+            <Text style={{ fontSize: 14, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
+          </View>
+
+          <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={[s.detail, { color: C.muted }]}>{t.exp}: <Text style={{ color: C.text }}>{p.experience || 0} {t.yrs}</Text></Text>
+              <Text style={[s.detail, { color: C.muted }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(p.rate, lang)}</Text></Text>
+              {!!p.province && <Text style={[s.detail, { color: C.muted }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(p.province, lang)}</Text></Text>}
+              {!!p.phone && <Text style={[s.detail, { color: C.muted }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{p.phone}</Text></Text>}
+              {!!p.email && <Text style={[s.detail, { color: C.muted }]}>Email: <Text style={{ color: C.text }}>{p.email}</Text></Text>}
+              {!!p.line_id && <Text style={[s.detail, { color: C.muted }]}>{t.lineId}: <Text style={{ color: C.text }}>{p.line_id}</Text></Text>}
+              {!!p.english_skill && p.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted }]}>Eng Skill: <Text style={{ color: C.text }}>{p.english_skill}</Text></Text>}
+              {!!p.skills && <Text style={[s.detail, { color: C.muted }]}>{t.skills}: <Text style={{ color: C.text }}>{p.skills}</Text></Text>}
+            </View>
+
+            <View style={{ width: 120, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
+              <Avatar uri={p.avatar} name={p.name} size={60} C={C} />
+              <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 8, fontSize: 15 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
+              {!!p.english_name && <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
+              {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
+              <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{p.position || '-'}</Text>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Avatar({ uri, name, size, C, placeholder }) {
+  const style = { width: size, height: size, borderRadius: size / 2, alignSelf: 'center', borderWidth: 1, borderColor: C.line };
+  if (uri) return <Image source={{ uri }} style={style} />;
+  return (
+    <View style={[style, { backgroundColor: C.panel, justifyContent: 'center', alignItems: 'center' }]}>
+      <Text style={{ color: C.text, fontWeight: '600', fontSize: size / 3 }}>{placeholder || (name ? name[0] : '?')}</Text>
+    </View>
+  );
+}
+
+function MinimalChip({ label, active, onPress, C }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line }, active && { backgroundColor: C.text }]}>
+      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
+  h1: { fontSize: 16, fontWeight: '700', letterSpacing: 1 },
+  input: { borderWidth: 1, borderRadius: 0, padding: 12, fontSize: 14, width: '100%' },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, marginRight: 6, marginBottom: 6 },
+  chipText: { fontSize: 12, fontWeight: '500', letterSpacing: 0.3 },
+  card: { borderWidth: 1, padding: 16, marginBottom: 12 },
+  uploadBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1 },
+  btn: { padding: 14, alignItems: 'center', width: '100%', marginBottom: 12, borderWidth: 1, borderColor: 'transparent' },
+  btnText: { fontWeight: '600', fontSize: 14, letterSpacing: 0.5 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
+  detail: { fontSize: 13, marginBottom: 8, letterSpacing: 0.3 },
+  iconBtn: { paddingHorizontal: 8, paddingVertical: 6, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  profileBtn: { paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' }
+});

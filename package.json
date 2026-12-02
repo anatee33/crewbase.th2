@@ -1,0 +1,26 @@
+{
+  "license": "0BSD",
+  "main": "index.js",
+  "dependencies": {
+    "expo": "~56.0.24",
+    "expo-status-bar": "~56.0.4",
+    "react": "19.2.3",
+    "react-native": "0.85.3",
+    "react-native-paper": "4.9.2",
+    "@expo/vector-icons": "^15.0.2",
+    "expo-image-picker": "~56.0.25",
+    "@supabase/supabase-js": "*",
+    "@opentelemetry/api": "^1.0.0",
+    "react-native-url-polyfill": "4.0.0",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo-sharing": "~56.0.27",
+    "expo-print": "~56.0.4"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
+  },
+  "private": true
+}
