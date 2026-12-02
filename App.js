@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useMemo } from 'react';
-import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState } from 'react-native';
+import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState, Platform, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,6 +17,24 @@ AppState.addEventListener('change', (state) => {
   if (state === 'active') supabase.auth.startAutoRefresh();
   else supabase.auth.stopAutoRefresh();
 });
+
+// แจ้งเตือนที่ใช้ได้ทั้งมือถือและเว็บ
+function showAlert(title, message = '', buttons) {
+  if (Platform.OS !== 'web') {
+    Alert.alert(title, message, buttons);
+    return;
+  }
+  const text = [title, message].filter(Boolean).join('\n\n');
+  if (buttons && buttons.length > 1) {
+    const cancelBtn = buttons.find((b) => b.style === 'cancel');
+    const actionBtn = buttons.find((b) => b.style !== 'cancel');
+    if (window.confirm(text)) actionBtn?.onPress?.();
+    else cancelBtn?.onPress?.();
+  } else {
+    window.alert(text);
+    buttons?.[0]?.onPress?.();
+  }
+}
 
 const DEPARTMENTS = {
   'Direction': { en: 'Direction', th: 'กำกับ', list: ['Director', '1st AD', '2nd AD', 'Screenwriter / Script Writer', 'Script / Continuity', 'Slate', 'Report', 'Creative'] },
@@ -132,6 +150,15 @@ const MINIMAL_THEMES = {
   dark: { bg: '#000000', panel: '#000000', card: '#000000', line: '#333333', text: '#ffffff', muted: '#888888', accent: '#ffffff', primary: '#ffffff', danger: '#ff453a', isDark: true }
 };
 
+// ระยะขอบซ้ายขวาตามขนาดจอ + จำกัดความกว้างเนื้อหาบนจอใหญ่
+const MAX_W = 960;
+function useLayout() {
+  const { width } = useWindowDimensions();
+  const sidePad = width < 600 ? 16 : width < 1024 ? 28 : 40;
+  const gutter = Math.max(sidePad, (width - MAX_W) / 2 + sidePad);
+  return { gutter };
+}
+
 export default function App() {
   const [lang, setLang] = useState('th');
   const [darkMode, setDarkMode] = useState(false);
@@ -151,6 +178,7 @@ export default function App() {
 
   const t = T[lang];
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
+  const L = useLayout();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -166,13 +194,13 @@ export default function App() {
         .from('crew_profiles')
         .select('*')
         .eq('is_hidden', false);
-      if (error) Alert.alert(t.loadFail, `${error.code || ''}\n${error.message}`);
+      if (error) showAlert(t.loadFail, `${error.code || ''}\n${error.message}`);
       if (data) {
         const shuffled = [...data].sort(() => Math.random() - 0.5);
         setCrew(shuffled);
       }
     } catch (e) {
-      Alert.alert('Exception Error', e.message);
+      showAlert('Exception Error', e.message);
     }
     setLoading(false);
   }
@@ -222,10 +250,17 @@ export default function App() {
   if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
   if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
 
+  const chipRowProps = {
+    horizontal: true,
+    showsHorizontalScrollIndicator: false,
+    style: { marginBottom: 12, marginHorizontal: -L.gutter },
+    contentContainerStyle: { paddingHorizontal: L.gutter },
+  };
+
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <StatusBar style={C.isDark ? 'light' : 'dark'} />
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <View>
           <Text style={[s.h1, { color: '#ff7a00' }]}>CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text></Text>
           <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
@@ -249,13 +284,13 @@ export default function App() {
       <FlatList
         data={list}
         keyExtractor={(p) => String(p.id)}
-        contentContainerStyle={{ padding: 16 }}
+        contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadCrew} tintColor={C.text} />}
         ListHeaderComponent={
           <View>
             <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 16 }]} />
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            <ScrollView {...chipRowProps}>
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
               <MinimalChip label={t.allProvinces} active={!provFilter} onPress={() => setProvFilter('')} C={C} />
               {PROVINCES.map((prov) => (
@@ -263,14 +298,14 @@ export default function App() {
               ))}
             </ScrollView>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            <ScrollView {...chipRowProps}>
               <MinimalChip label={t.allEng} active={!engFilter} onPress={() => setEngFilter('')} C={C} />
               {ENGLISH_LEVELS.map((lvl) => (
                 <MinimalChip key={lvl.key} label={lvl.label} active={engFilter === lvl.key} onPress={() => setEngFilter(engFilter === lvl.key ? '' : lvl.key)} C={C} />
               ))}
             </ScrollView>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+            <ScrollView {...chipRowProps}>
               <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
               {Object.keys(DEPARTMENTS).map((d) => (
                 <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => { setDept(d); setPos(''); }} C={C} />
@@ -318,13 +353,14 @@ export default function App() {
 
 function PolicyScreen({ lang, C, onBack }) {
   const t = T[lang];
+  const L = useLayout();
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.policyTitle}</Text>
         <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
         <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>1. เงื่อนไขการใช้งาน (Terms of Service)</Text>
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
           แอปพลิเคชัน Crewbase.th เป็นเพียงสื่อกลางในการเชื่อมโยงข้อมูลระหว่างผู้หางานในวงการบันเทิงและผู้ว่าจ้าง ทางแพลตฟอร์มไม่มีส่วนเกี่ยวข้องกับการตกลงค่าจ้าง สัญญาจ้าง หรือข้อพิพาทใดๆ ที่เกิดขึ้นระหว่างผู้ใช้งานทั้งสองฝ่าย ผู้ใช้งานต้องใช้วิจารณญาณและตรวจสอบความถูกต้องด้วยตนเอง
@@ -346,6 +382,7 @@ function PolicyScreen({ lang, C, onBack }) {
 
 function FeedbackScreen({ lang, C, session, onBack }) {
   const t = T[lang];
+  const L = useLayout();
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
   const [message, setMessage] = useState('');
@@ -353,7 +390,7 @@ function FeedbackScreen({ lang, C, session, onBack }) {
 
   async function send() {
     if (!message.trim()) {
-      Alert.alert(t.alert, 'กรุณากรอกข้อความ');
+      showAlert(t.alert, 'กรุณากรอกข้อความ');
       return;
     }
     setSending(true);
@@ -365,9 +402,9 @@ function FeedbackScreen({ lang, C, session, onBack }) {
         message: message.trim()
       }]);
       if (error) throw error;
-      Alert.alert(t.alert, t.feedbackSuccess, [{ text: 'OK', onPress: onBack }]);
+      showAlert(t.alert, t.feedbackSuccess, [{ text: 'OK', onPress: onBack }]);
     } catch (e) {
-      Alert.alert('Error', e.message);
+      showAlert('Error', e.message);
     } finally {
       setSending(false);
     }
@@ -377,11 +414,11 @@ function FeedbackScreen({ lang, C, session, onBack }) {
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <Text style={[s.h1, { color: C.text }]}>{t.feedbackTitle}</Text>
         <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16 }}>{t.feedbackDesc}</Text>
 
         <TextInput placeholder={t.feedbackName} placeholderTextColor={C.muted} value={name} onChangeText={setName} style={inputStyle} />
@@ -398,6 +435,7 @@ function FeedbackScreen({ lang, C, session, onBack }) {
 
 function AuthScreen({ lang, C, onBack, onDone }) {
   const t = T[lang];
+  const L = useLayout();
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -406,7 +444,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
   async function submit() {
     const e = email.trim().toLowerCase();
     if (!e.includes('@') || password.length < 6) {
-      Alert.alert(t.alert, t.authInvalid);
+      showAlert(t.alert, t.authInvalid);
       return;
     }
     setBusy(true);
@@ -415,7 +453,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
         const { data, error } = await supabase.auth.signUp({ email: e, password });
         if (error) throw error;
         if (!data.session) {
-          Alert.alert(t.alert, t.checkEmail);
+          showAlert(t.alert, t.checkEmail);
           setMode('login');
           return;
         }
@@ -425,7 +463,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
       }
       onDone();
     } catch (err) {
-      Alert.alert('Error', err.message);
+      showAlert('Error', err.message);
     } finally {
       setBusy(false);
     }
@@ -435,11 +473,11 @@ function AuthScreen({ lang, C, onBack, onDone }) {
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <Text style={[s.h1, { color: C.text }]}>{mode === 'login' ? t.loginTitle : t.signupTitle}</Text>
         <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
         <TextInput placeholder={t.email} placeholderTextColor={C.muted} value={email} onChangeText={setEmail}
           autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={inputStyle} />
         <TextInput placeholder={t.password} placeholderTextColor={C.muted} value={password} onChangeText={setPassword}
@@ -461,6 +499,7 @@ const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', position
 
 function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const t = T[lang];
+  const L = useLayout();
   const userId = session.user.id;
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
@@ -479,7 +518,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   async function loadMine() {
     setLoadingProfile(true);
     const { data, error } = await supabase.from('crew_profiles').select('*').eq('user_id', userId).maybeSingle();
-    if (error) Alert.alert(t.loadFail, error.message);
+    if (error) showAlert(t.loadFail, error.message);
     if (data) {
       const d = data.position ? deptKeyOf(data.position) : 'Direction';
       setProfileId(data.id);
@@ -509,14 +548,14 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     if (!isEditing) return;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.5,
       });
       if (!result.canceled) up('avatar')(result.assets[0].uri);
     } catch (e) {
-      Alert.alert('Error', e.message);
+      showAlert('Error', e.message);
     }
   }
 
@@ -525,11 +564,13 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     try {
       const response = await fetch(uri);
       const blob = await response.blob();
-      const ext = uri.split('.').pop().toLowerCase() || 'jpg';
+      // ดูชนิดไฟล์จากตัวไฟล์จริง (บนเว็บ uri จะเป็น data:/blob: ไม่มีนามสกุล)
+      const isPng = blob.type === 'image/png' || uri.toLowerCase().endsWith('.png');
+      const ext = isPng ? 'png' : 'jpg';
       const fileName = `${userId}-${Date.now()}.${ext}`;
 
       const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, {
-        contentType: `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+        contentType: isPng ? 'image/png' : 'image/jpeg',
         upsert: true
       });
       if (uploadError) throw uploadError;
@@ -543,8 +584,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   }
 
   async function save() {
-    if (!f.name.trim()) { Alert.alert(t.alert, t.nameRequired); return; }
-    if (!consent) { Alert.alert(t.alert, t.consentRequired); return; }
+    if (!f.name.trim()) { showAlert(t.alert, t.nameRequired); return; }
+    if (!consent) { showAlert(t.alert, t.consentRequired); return; }
 
     setSaving(true);
     try {
@@ -573,26 +614,26 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         : await supabase.from('crew_profiles').insert([payload]);
 
       if (error) {
-        Alert.alert('Supabase Error', `${error.code || ''}\n${error.message}`);
+        showAlert('Supabase Error', `${error.code || ''}\n${error.message}`);
         return;
       }
-      
+
       setIsEditing(false);
       await loadMine();
     } catch (e) {
-      Alert.alert('Exception Error', e.message);
+      showAlert('Exception Error', e.message);
     } finally {
       setSaving(false);
     }
   }
 
   function confirmDelete() {
-    Alert.alert(t.deleteProfile, t.confirmDelete, [
+    showAlert(t.deleteProfile, t.confirmDelete, [
       { text: t.cancel, style: 'cancel' },
       {
         text: t.del, style: 'destructive', onPress: async () => {
           const { error } = await supabase.from('crew_profiles').delete().eq('id', profileId);
-          if (error) { Alert.alert('Supabase Error', error.message); return; }
+          if (error) { showAlert('Supabase Error', error.message); return; }
           onBack();
         }
       },
@@ -605,6 +646,12 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   }
 
   const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
+  const chipRowProps = {
+    horizontal: true,
+    showsHorizontalScrollIndicator: false,
+    style: { marginBottom: 12, marginHorizontal: -L.gutter },
+    contentContainerStyle: { paddingHorizontal: L.gutter },
+  };
 
   if (loadingProfile) {
     return (
@@ -618,11 +665,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   if (!isEditing) {
     return (
       <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-        <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+        <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
           <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.myProfile}</Text>
           <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
           <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
 
           {/* Business Card View */}
@@ -675,11 +722,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   // --- EDIT MODE ---
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
         <Pressable onPress={() => setIsEditing(false)}><Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={pickImage}>
           <Avatar uri={f.avatar} name={f.name} size={80} C={C} placeholder="+" />
         </Pressable>
@@ -691,14 +738,14 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.engNamePlaceholder} placeholderTextColor={C.muted} value={f.english_name} onChangeText={up('english_name')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.engSkillLabel}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView {...chipRowProps}>
           {ENGLISH_LEVELS.map(lvl => (
             <MinimalChip key={lvl.key} label={lvl.label} active={f.english_skill === lvl.key} onPress={() => up('english_skill')(lvl.key)} C={C} />
           ))}
         </ScrollView>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.selectDept}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView {...chipRowProps}>
           {Object.keys(DEPARTMENTS).map(d => <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => setDept(d)} C={C} />)}
         </ScrollView>
 
@@ -718,7 +765,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+        <ScrollView {...chipRowProps}>
           {PROVINCES.map(prov => (
             <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={f.province === prov} onPress={() => up('province')(prov)} C={C} />
           ))}
@@ -761,10 +808,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
 function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, onBack }) {
   const p = crew.find(item => item.id === id);
   const t = T[lang];
+  const L = useLayout();
 
   if (!p) return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <Pressable onPress={onBack} style={{ padding: 16 }}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+      <Pressable onPress={onBack} style={{ paddingVertical: 16, paddingHorizontal: L.gutter }}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
       <Text style={{ color: C.muted, textAlign: 'center', marginTop: 50 }}>Not found</Text>
     </SafeAreaView>
   );
@@ -774,11 +822,11 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
-      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line }]}>
+      <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{p.name}</Text>
         <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
         <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20 }]}>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => toggleFavorite(p.id)} style={[s.row, { borderWidth: 1, borderColor: C.line, paddingHorizontal: 10, paddingVertical: 4 }]}>
