@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = 'https://pyrpezaxrnzktiscivnz.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5cnBlemF4cm56a3Rpc2Npdm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDM2MDYsImV4cCI6MjExMTY3OTYwNn0.Si9uH8WbOlVVogjhJej7rBlM7lwHP57zdy0927xC410';
+const SUPABASE_ANON_KEY = 'วาง_ANON_KEY_จริงตรงนี้';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
@@ -550,6 +550,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [modalType, setModalType] = useState(null); // 'province' | 'eng'
+
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
   useEffect(() => { loadMine(); }, []);
@@ -693,6 +695,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     );
   }
 
+  const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
+  const engListMe = ENGLISH_LEVELS;
+
   // --- VIEW MODE (นามบัตรดิจิทัล แบบกะทัดรัด) ---
   if (!isEditing) {
     return (
@@ -704,8 +709,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           </View>
         </View>
         <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
-          <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
-
           {/* Business Card View (Compact & Light Gray Background) */}
           <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
             {/* ลายน้ำสีส้มตรงกลาง */}
@@ -746,9 +749,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
               <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
             </Pressable>
 
-            <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4 }]} onPress={logout}>
+            <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4, marginBottom: 16 }]} onPress={logout}>
               <Text style={[s.btnText, { color: C.text }]}>{t.logout}</Text>
             </Pressable>
+
+            <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -776,10 +781,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.engNamePlaceholder} placeholderTextColor={C.muted} value={f.english_name} onChangeText={up('english_name')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.engSkillLabel}</Text>
-        <View style={[s.wrap, { marginBottom: 12 }]}>
-          {ENGLISH_LEVELS.map(lvl => (
-            <MinimalChip key={lvl.key} label={lvl.label} active={f.english_skill === lvl.key} onPress={() => up('english_skill')(lvl.key)} C={C} />
-          ))}
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={f.english_skill ? ENGLISH_LEVELS.find(l => l.key === f.english_skill)?.label : '-'} onPress={() => setModalType('engMe')} C={C} active={true} />
         </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.selectDept}</Text>
@@ -807,10 +810,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
-        <View style={[s.wrap, { marginBottom: 12 }]}>
-          {PROVINCES.map(prov => (
-            <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={f.province === prov} onPress={() => up('province')(prov)} C={C} />
-          ))}
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={f.province ? (lang === 'en' ? PROVINCES_MAP[f.province] : f.province) : t.pickProvince} onPress={() => setModalType('provMe')} C={C} active={!!f.province} />
         </View>
 
         <TextInput placeholder={t.phoneOpt} placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={up('phone')} style={inputStyle} />
@@ -843,6 +844,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           </Pressable>
         )}
       </ScrollView>
+
+      <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
