@@ -85,7 +85,7 @@ const T = {
     search: 'Search name, skills, position...',
     allDepts: 'All Depts', allProvinces: 'All Provinces', allEng: 'All Eng Skills', allPos: 'All Positions', found: 'Found', crewMembers: 'people',
     exp: 'Exp', yrs: 'yrs', rate: 'Rate', province: 'Province', favoritesTab: '★ Favorites',
-    selectDept: 'Department:', mainPos: 'Position:', noneSelected: 'None',
+    selectDept: 'Department:', filterPos: 'Position:', mainPos: 'Position (Select multiple):', noneSelected: 'None',
     customPosPlaceholder: 'Enter position...', uploadPhoto: 'Upload Photo',
     namePlaceholder: 'Full name (Thai/Nick) *',
     engNamePlaceholder: 'English Name (e.g. John Doe)',
@@ -114,7 +114,7 @@ const T = {
     search: 'ค้นหา ชื่อ, ทักษะ, ตำแหน่ง...',
     allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', allPos: 'ทุกตำแหน่ง', found: 'พบ', crewMembers: 'คน',
     exp: 'ประสบการณ์', yrs: 'ปี', rate: 'เรทค่าตัว', province: 'จังหวัด', favoritesTab: '★ คนโปรด',
-    selectDept: 'เลือกแผนก:', mainPos: 'ตำแหน่ง (เลือกได้มากกว่า 1):', noneSelected: 'ยังไม่เลือก',
+    selectDept: 'เลือกแผนก:', filterPos: 'ตำแหน่ง:', mainPos: 'ตำแหน่ง (เลือกได้มากกว่า 1):', noneSelected: 'ยังไม่เลือก',
     customPosPlaceholder: 'ระบุตำแหน่ง...', uploadPhoto: 'อัปโหลดรูปภาพ',
     namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
     engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
@@ -335,7 +335,7 @@ export default function App() {
 
             {!!dept && (
               <>
-                <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.mainPos}</Text>
+                <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.filterPos}</Text>
                 <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
                   <MinimalChip label={t.allPos} active={!pos} onPress={() => setPos('')} C={C} />
                   {DEPARTMENTS[dept].list.map((p) => (
