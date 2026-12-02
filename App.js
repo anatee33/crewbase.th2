@@ -90,7 +90,7 @@ const T = {
     namePlaceholder: 'Full name (Thai/Nick) *',
     engNamePlaceholder: 'English Name (e.g. John Doe)',
     engSkillLabel: 'English Communication Skill:',
-    experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (THB)', pickProvince: 'Province:',
+    experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (e.g. 1500-2000)', pickProvince: 'Province:',
     phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
     saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
     editProfile: 'Edit Profile', cancelEdit: 'Cancel',
@@ -119,7 +119,7 @@ const T = {
     namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
     engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
     engSkillLabel: 'ทักษะภาษาอังกฤษ:',
-    experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทต่อวัน (บาท)', pickProvince: 'จังหวัด:',
+    experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทค่าตัวต่อวัน (เช่น 1500-2000 หรือ ตามตกลง)', pickProvince: 'จังหวัด:',
     phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
     saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
     editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
@@ -141,7 +141,11 @@ const T = {
 };
 
 const deptKeyOf = (pos) => Object.keys(DEPARTMENTS).find((k) => DEPARTMENTS[k].list.includes(pos)) ?? 'Other';
-const fmtMoney = (n, lang) => n ? `${Number(n).toLocaleString('th-TH')} ฿` : (lang === 'th' ? 'ตามตกลง' : 'Negotiable');
+const fmtMoney = (n, lang) => {
+  if (!n) return lang === 'th' ? 'ตามตกลง' : 'Negotiable';
+  if (!isNaN(Number(n))) return `${Number(n).toLocaleString('th-TH')} ฿`;
+  return n;
+};
 const fmtProvince = (p, lang) => lang === 'en' ? (PROVINCES_MAP[p] || p) : p;
 
 const MINIMAL_THEMES = {
@@ -575,7 +579,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         english_name: data.english_name || '',
         english_skill: data.english_skill || 'None',
         experience: data.experience ? String(data.experience) : '',
-        rate: data.rate ? String(data.rate) : '',
+        rate: data.rate || '',
         province: data.province || '',
         phone: data.phone || '',
         email: data.email || '',
@@ -644,7 +648,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         position: finalPositions[0] || null,
         other_positions: finalPositions.slice(1),
         experience: parseInt(f.experience) || 0,
-        rate: parseInt(f.rate) || 0,
+        rate: f.rate ? f.rate.trim() : null,
         province: f.province || null,
         phone: f.phone || null,
         email: f.email || null,
@@ -820,7 +824,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         )}
 
         <TextInput placeholder={t.experienceYears} placeholderTextColor={C.muted} keyboardType="numeric" value={f.experience} onChangeText={up('experience')} style={inputStyle} />
-        <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
+        <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} value={f.rate} onChangeText={up('rate')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
         <View style={{ marginBottom: 12 }}>
