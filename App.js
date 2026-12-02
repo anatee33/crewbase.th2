@@ -198,7 +198,7 @@ export default function App() {
   const [provFilter, setProvFilter] = useState('');
   const [engFilter, setEngFilter] = useState('');
 
-  const [modalType, setModalType] = useState(null);
+  const [modalType, setModalType] = useState(null); // 'province' | 'eng'
 
   const t = T[lang];
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
@@ -276,7 +276,6 @@ export default function App() {
 
   const provinceList = [{ key: '', label: t.allProvinces }, ...PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }))];
   const engList = [{ key: '', label: t.allEng }, ...ENGLISH_LEVELS];
-  const deptList = [{ key: '', label: t.allDepts }, ...Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }))];
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -313,21 +312,33 @@ export default function App() {
           <View>
             <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }]} />
 
-            <View style={[s.row, { flexWrap: 'wrap', marginBottom: 8 }]}>
+            {/* แถวตัวกรองแบบ Modal (จังหวัด, ภาษา) + ปุ่มคนโปรด */}
+            <View style={[s.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
               <DropdownBtn label={provFilter ? (lang === 'en' ? PROVINCES_MAP[provFilter] : provFilter) : t.allProvinces} onPress={() => setModalType('province')} C={C} active={!!provFilter} />
               <DropdownBtn label={engFilter ? ENGLISH_LEVELS.find(l => l.key === engFilter)?.label : t.allEng} onPress={() => setModalType('eng')} C={C} active={!!engFilter} />
-              <DropdownBtn label={dept ? DEPARTMENTS[dept][lang] : t.allDepts} onPress={() => setModalType('dept')} C={C} active={!!dept} />
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
             </View>
 
-            {/* ปุ่มตำแหน่งแบบแบ่งหลายบรรทัด (Chips) */}
+            {/* หมวดแผนก (Chips หลายบรรทัด) */}
+            <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.selectDept}</Text>
+            <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
+              <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
+              {Object.keys(DEPARTMENTS).map((d) => (
+                <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => { setDept(dept === d ? '' : d); setPos(''); }} C={C} />
+              ))}
+            </View>
+
+            {/* หมวดตำแหน่งงาน (Chips หลายบรรทัด) */}
             {!!dept && (
-              <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
-                <MinimalChip label={t.allPos} active={!pos} onPress={() => setPos('')} C={C} />
-                {DEPARTMENTS[dept].list.map((p) => (
-                  <MinimalChip key={p} label={p} active={pos === p} onPress={() => setPos(pos === p ? '' : p)} C={C} />
-                ))}
-              </View>
+              <>
+                <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.mainPos}</Text>
+                <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
+                  <MinimalChip label={t.allPos} active={!pos} onPress={() => setPos('')} C={C} />
+                  {DEPARTMENTS[dept].list.map((p) => (
+                    <MinimalChip key={p} label={p} active={pos === p} onPress={() => setPos(pos === p ? '' : p)} C={C} />
+                  ))}
+                </View>
+              </>
             )}
 
             <Text style={{ color: C.muted, fontSize: 12, marginBottom: 12, letterSpacing: 0.5 }}>{t.found} {list.length} {t.crewMembers}</Text>
@@ -336,7 +347,7 @@ export default function App() {
         renderItem={({ item: p }) => {
           const isFav = favorites.includes(p.id);
           return (
-            <Pressable style={[s.card, { borderColor: C.line }]} onPress={() => { setSelectedId(p.id); setScreen('detail'); }}>
+            <Pressable style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg }]} onPress={() => { setSelectedId(p.id); setScreen('detail'); }}>
               <View style={[s.row, { alignItems: 'flex-start' }]}>
                 <Avatar uri={p.avatar} name={p.name} size={44} C={C} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
@@ -361,7 +372,6 @@ export default function App() {
 
       <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
-      <SelectionModal visible={modalType === 'dept'} title={t.selectDept} data={deptList} selected={dept} onSelect={(val) => { setDept(val); setPos(''); }} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
@@ -539,8 +549,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [consent, setConsent] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const [modalType, setModalType] = useState(null);
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -748,10 +756,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   }
 
   // --- EDIT MODE ---
-  const engListMe = ENGLISH_LEVELS;
-  const deptListMe = Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }));
-  const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
-
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
@@ -772,13 +776,17 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.engNamePlaceholder} placeholderTextColor={C.muted} value={f.english_name} onChangeText={up('english_name')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.engSkillLabel}</Text>
-        <View style={{ marginBottom: 12 }}>
-          <DropdownBtn label={f.english_skill ? ENGLISH_LEVELS.find(l => l.key === f.english_skill)?.label : '-'} onPress={() => setModalType('engMe')} C={C} active={true} />
+        <View style={[s.wrap, { marginBottom: 12 }]}>
+          {ENGLISH_LEVELS.map(lvl => (
+            <MinimalChip key={lvl.key} label={lvl.label} active={f.english_skill === lvl.key} onPress={() => up('english_skill')(lvl.key)} C={C} />
+          ))}
         </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.selectDept}</Text>
-        <View style={{ marginBottom: 12 }}>
-          <DropdownBtn label={dept ? DEPARTMENTS[dept][lang] : '-'} onPress={() => setModalType('deptMe')} C={C} active={true} />
+        <View style={[s.wrap, { marginBottom: 12 }]}>
+          {Object.keys(DEPARTMENTS).map(d => (
+            <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => setDept(d)} C={C} />
+          ))}
         </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>
@@ -789,7 +797,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           <TextInput placeholder={t.customPosPlaceholder} placeholderTextColor={C.muted} value={customPos} onChangeText={setCustomPos} style={inputStyle} />
         ) : (
           <View style={[s.wrap, { marginBottom: 12 }]}>
-            {DEPARTMENTS[dept].list.map(p => <MinimalChip key={p} label={p} active={f.position === p} onPress={() => up('position')(p)} C={C} />)}
+            {DEPARTMENTS[dept].list.map(p => (
+              <MinimalChip key={p} label={p} active={f.position === p} onPress={() => up('position')(p)} C={C} />
+            ))}
           </View>
         )}
 
@@ -797,8 +807,10 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
-        <View style={{ marginBottom: 12 }}>
-          <DropdownBtn label={f.province ? (lang === 'en' ? PROVINCES_MAP[f.province] : f.province) : t.pickProvince} onPress={() => setModalType('provMe')} C={C} active={!!f.province} />
+        <View style={[s.wrap, { marginBottom: 12 }]}>
+          {PROVINCES.map(prov => (
+            <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={f.province === prov} onPress={() => up('province')(prov)} C={C} />
+          ))}
         </View>
 
         <TextInput placeholder={t.phoneOpt} placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={up('phone')} style={inputStyle} />
@@ -831,10 +843,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           </Pressable>
         )}
       </ScrollView>
-
-      <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
-      <SelectionModal visible={modalType === 'deptMe'} title={t.selectDept} data={deptListMe} selected={dept} onSelect={setDept} onClose={() => setModalType(null)} C={C} />
-      <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
