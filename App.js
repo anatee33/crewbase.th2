@@ -277,7 +277,6 @@ export default function App() {
   const provinceList = [{ key: '', label: t.allProvinces }, ...PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }))];
   const engList = [{ key: '', label: t.allEng }, ...ENGLISH_LEVELS];
   const deptList = [{ key: '', label: t.allDepts }, ...Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }))];
-  const posList = dept ? [{ key: '', label: t.allPos }, ...DEPARTMENTS[dept].list.map(p => ({ key: p, label: p }))] : [];
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -314,15 +313,22 @@ export default function App() {
           <View>
             <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }]} />
 
-            <View style={[s.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
+            <View style={[s.row, { flexWrap: 'wrap', marginBottom: 8 }]}>
               <DropdownBtn label={provFilter ? (lang === 'en' ? PROVINCES_MAP[provFilter] : provFilter) : t.allProvinces} onPress={() => setModalType('province')} C={C} active={!!provFilter} />
               <DropdownBtn label={engFilter ? ENGLISH_LEVELS.find(l => l.key === engFilter)?.label : t.allEng} onPress={() => setModalType('eng')} C={C} active={!!engFilter} />
               <DropdownBtn label={dept ? DEPARTMENTS[dept][lang] : t.allDepts} onPress={() => setModalType('dept')} C={C} active={!!dept} />
-              {!!dept && (
-                <DropdownBtn label={pos || t.allPos} onPress={() => setModalType('pos')} C={C} active={!!pos} />
-              )}
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
             </View>
+
+            {/* ปุ่มตำแหน่งแบบแบ่งหลายบรรทัด (Chips) */}
+            {!!dept && (
+              <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
+                <MinimalChip label={t.allPos} active={!pos} onPress={() => setPos('')} C={C} />
+                {DEPARTMENTS[dept].list.map((p) => (
+                  <MinimalChip key={p} label={p} active={pos === p} onPress={() => setPos(pos === p ? '' : p)} C={C} />
+                ))}
+              </View>
+            )}
 
             <Text style={{ color: C.muted, fontSize: 12, marginBottom: 12, letterSpacing: 0.5 }}>{t.found} {list.length} {t.crewMembers}</Text>
           </View>
@@ -356,7 +362,6 @@ export default function App() {
       <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'dept'} title={t.selectDept} data={deptList} selected={dept} onSelect={(val) => { setDept(val); setPos(''); }} onClose={() => setModalType(null)} C={C} />
-      <SelectionModal visible={modalType === 'pos'} title={t.mainPos} data={posList} selected={pos} onSelect={setPos} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
