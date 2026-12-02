@@ -39,7 +39,7 @@ const DEPARTMENTS = {
   'Direction': { en: 'Direction', th: 'กำกับ', list: ['Director', '1st AD', '2nd AD', 'Screenwriter / Script Writer', 'Script / Continuity', 'Creative'] },
   'Production': { en: 'Production', th: 'อำนวยการผลิต', list: ['Producer', 'Line Producer', 'Production Manager', 'Production Coordinator', 'Location Manager', 'Casting', 'PA'] },
   'Location': { en: 'Location', th: 'โลเคชั่น', list: ['Location Manager', 'Location Scout', 'Unit Manager', 'Site Coordinator'] },
-  'Camera': { en: 'Camera', th: 'กล้อง', list: ['DOP', 'Camera Operator', '1st AC (Focus Puller)', '2nd AC', 'DIT', 'Steadicam / Gimbal Operator', 'Drone Pilot', 'Still / BTS Photographer', 'Slate', 'Report'] },
+  'Camera': { en: 'Camera', list: ['DOP', 'Camera Operator', '1st AC (Focus Puller)', '2nd AC', 'DIT', 'Steadicam / Gimbal Operator', 'Drone Pilot', 'Still / BTS Photographer', 'Slate', 'Report'] },
   'Lighting & Grip': { en: 'Lighting & Grip', th: 'ไฟ & กริป', list: ['Gaffer', 'Best Boy', 'Electrician', 'Key Grip', 'Grip'] },
   'Sound': { en: 'Sound', th: 'เสียง', list: ['Production Sound Mixer', 'Boom Operator'] },
   'Art': { en: 'Art', th: 'ศิลป์', list: ['Production Designer', 'Art Director', 'Set Dresser', 'Props Master', 'Art Assistant'] },
@@ -56,6 +56,15 @@ const ENGLISH_LEVELS = [
   { key: 'Basic', label: 'พอได้ / สื่อสารพื้นฐาน (Basic)' },
   { key: 'Good', label: 'ดี / ทำงานร่วมกับชาวต่างชาติได้ (Good)' },
   { key: 'Fluent', label: 'คล่องแคล่ว / เจ้าของภาษา (Fluent)' }
+];
+
+const RATE_RANGES = [
+  { key: '', label: 'ตามตกลง (Negotiable)' },
+  { key: '1,000 - 1,500 ฿', label: '1,000 - 1,500 ฿' },
+  { key: '1,500 - 2,500 ฿', label: '1,500 - 2,500 ฿' },
+  { key: '2,500 - 4,000 ฿', label: '2,500 - 4,000 ฿' },
+  { key: '4,000 - 6,000 ฿', label: '4,000 - 6,000 ฿' },
+  { key: '6,000+ ฿', label: '6,000+ ฿' },
 ];
 
 const PROVINCES_MAP = {
@@ -90,7 +99,7 @@ const T = {
     namePlaceholder: 'Full name (Thai/Nick) *',
     engNamePlaceholder: 'English Name (e.g. John Doe)',
     engSkillLabel: 'English Communication Skill:',
-    experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (THB)', pickProvince: 'Province:',
+    experienceYears: 'Experience (Years)', rateRangeLabel: 'Estimated Daily Rate:', pickProvince: 'Province:',
     phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
     saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
     editProfile: 'Edit Profile', cancelEdit: 'Cancel',
@@ -119,7 +128,7 @@ const T = {
     namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
     engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
     engSkillLabel: 'ทักษะภาษาอังกฤษ:',
-    experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทต่อวัน (บาท)', pickProvince: 'จังหวัด:',
+    experienceYears: 'ประสบการณ์ (ปี)', rateRangeLabel: 'ช่วงเรทค่าตัวโดยประมาณ:', pickProvince: 'จังหวัด:',
     phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
     saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
     editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
@@ -141,7 +150,11 @@ const T = {
 };
 
 const deptKeyOf = (pos) => Object.keys(DEPARTMENTS).find((k) => DEPARTMENTS[k].list.includes(pos)) ?? 'Other';
-const fmtMoney = (n, lang) => n ? `${Number(n).toLocaleString('th-TH')} ฿` : (lang === 'th' ? 'ตามตกลง' : 'Negotiable');
+const fmtMoney = (n, lang) => {
+  if (!n) return lang === 'th' ? 'ตามตกลง' : 'Negotiable';
+  if (isNaN(Number(n))) return n;
+  return `${Number(n).toLocaleString('th-TH')} ฿`;
+};
 const fmtProvince = (p, lang) => lang === 'en' ? (PROVINCES_MAP[p] || p) : p;
 
 const MINIMAL_THEMES = {
@@ -553,7 +566,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [modalType, setModalType] = useState(null); // 'province' | 'eng'
+  const [modalType, setModalType] = useState(null); // 'province' | 'eng' | 'rate'
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -575,7 +588,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         english_name: data.english_name || '',
         english_skill: data.english_skill || 'None',
         experience: data.experience ? String(data.experience) : '',
-        rate: data.rate ? String(data.rate) : '',
+        rate: data.rate || '',
         province: data.province || '',
         phone: data.phone || '',
         email: data.email || '',
@@ -644,7 +657,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         position: finalPositions[0] || null,
         other_positions: finalPositions.slice(1),
         experience: parseInt(f.experience) || 0,
-        rate: parseInt(f.rate) || 0,
+        rate: f.rate || null,
         province: f.province || null,
         phone: f.phone || null,
         email: f.email || null,
@@ -703,6 +716,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
 
   const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
   const engListMe = ENGLISH_LEVELS;
+  const rateListMe = RATE_RANGES;
   const allPosDisplay = selectedPositions.join(', ');
 
   // --- VIEW MODE (นามบัตรดิจิทัล แบบกะทัดรัด) ---
@@ -820,7 +834,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         )}
 
         <TextInput placeholder={t.experienceYears} placeholderTextColor={C.muted} keyboardType="numeric" value={f.experience} onChangeText={up('experience')} style={inputStyle} />
-        <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
+
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.rateRangeLabel}</Text>
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={f.rate ? f.rate : (lang === 'th' ? 'ตามตกลง' : 'Negotiable')} onPress={() => setModalType('rateMe')} C={C} active={!!f.rate} />
+        </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
         <View style={{ marginBottom: 12 }}>
@@ -859,6 +877,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
       </ScrollView>
 
       <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'rateMe'} title={t.rateRangeLabel} data={rateListMe} selected={f.rate} onSelect={up('rate')} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
