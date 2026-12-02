@@ -18,7 +18,6 @@ AppState.addEventListener('change', (state) => {
   else supabase.auth.stopAutoRefresh();
 });
 
-// แจ้งเตือนที่ใช้ได้ทั้งมือถือและเว็บ
 function showAlert(title, message = '', buttons) {
   if (Platform.OS !== 'web') {
     Alert.alert(title, message, buttons);
@@ -84,7 +83,7 @@ const T = {
   en: {
     subtitle: 'ตลาดนัดคนกอง', myProfile: 'Profile', login: 'Login',
     search: 'Search name, skills, position...',
-    allDepts: 'All Depts', allProvinces: 'All Provinces', allEng: 'All Eng Skills', found: 'Found', crewMembers: 'people',
+    allDepts: 'All Depts', allProvinces: 'All Provinces', allEng: 'All Eng Skills', allPos: 'All Positions', found: 'Found', crewMembers: 'people',
     exp: 'Exp', yrs: 'yrs', rate: 'Rate', province: 'Province', favoritesTab: '★ Favorites',
     selectDept: 'Department:', mainPos: 'Position:', noneSelected: 'None',
     customPosPlaceholder: 'Enter position...', uploadPhoto: 'Upload Photo',
@@ -113,7 +112,7 @@ const T = {
   th: {
     subtitle: 'ตลาดนัดคนกอง', myProfile: 'โปรไฟล์', login: 'เข้าสู่ระบบ',
     search: 'ค้นหา ชื่อ, ทักษะ, ตำแหน่ง...',
-    allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', found: 'พบ', crewMembers: 'คน',
+    allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', allPos: 'ทุกตำแหน่ง', found: 'พบ', crewMembers: 'คน',
     exp: 'ประสบการณ์', yrs: 'ปี', rate: 'เรทค่าตัว', province: 'จังหวัด', favoritesTab: '★ คนโปรด',
     selectDept: 'เลือกแผนก:', mainPos: 'ตำแหน่ง:', noneSelected: 'ยังไม่เลือก',
     customPosPlaceholder: 'ระบุตำแหน่ง...', uploadPhoto: 'อัปโหลดรูปภาพ',
@@ -150,13 +149,37 @@ const MINIMAL_THEMES = {
   dark: { bg: '#000000', panel: '#000000', card: '#000000', line: '#333333', text: '#ffffff', muted: '#888888', accent: '#ffffff', primary: '#ffffff', danger: '#ff453a', isDark: true }
 };
 
-// ระยะขอบซ้ายขวาตามขนาดจอ + จำกัดความกว้างเนื้อหาบนจอใหญ่
 const MAX_W = 960;
 function useLayout() {
   const { width } = useWindowDimensions();
   const sidePad = width < 600 ? 16 : width < 1024 ? 28 : 40;
   const gutter = Math.max(sidePad, (width - MAX_W) / 2 + sidePad);
   return { gutter };
+}
+
+// Modal เลือกรายการ
+function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }) {
+  if (!visible) return null;
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: 20 }]}>
+      <View style={{ backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, width: '100%', maxWidth: 450, maxHeight: '80%', padding: 20 }}>
+        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
+          <Text style={[s.h1, { color: C.text }]}>{title}</Text>
+          <Pressable onPress={onClose}><Text style={{ color: C.text, fontWeight: '700', fontSize: 16 }}>✕</Text></Pressable>
+        </View>
+        <ScrollView>
+          {data.map((item) => {
+            const isActive = selected === item.key;
+            return (
+              <Pressable key={item.key} onPress={() => { onSelect(item.key); onClose(); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: isActive ? C.text : 'transparent', paddingHorizontal: 8 }}>
+                <Text style={{ color: isActive ? C.bg : C.text, fontWeight: isActive ? '600' : '400', fontSize: 14 }}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </View>
+  );
 }
 
 export default function App() {
@@ -175,6 +198,9 @@ export default function App() {
   const [pos, setPos] = useState('');
   const [provFilter, setProvFilter] = useState('');
   const [engFilter, setEngFilter] = useState('');
+
+  // ควบคุมการเปิด Modal ตัวกรอง
+  const [modalType, setModalType] = useState(null); // 'province' | 'eng' | 'dept' | 'pos'
 
   const t = T[lang];
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
@@ -250,75 +276,58 @@ export default function App() {
   if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
   if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
 
-  const chipRowProps = {
-    horizontal: true,
-    showsHorizontalScrollIndicator: false,
-    style: { marginBottom: 12, marginHorizontal: -L.gutter },
-    contentContainerStyle: { paddingHorizontal: L.gutter },
-  };
+  // เตรียมข้อมูลสำหรับ Modal
+  const provinceList = [{ key: '', label: t.allProvinces }, ...PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }))];
+  const engList = [{ key: '', label: t.allEng }, ...ENGLISH_LEVELS];
+  const deptList = [{ key: '', label: t.allDepts }, ...Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }))];
+  const posList = dept ? [{ key: '', label: t.allPos }, ...DEPARTMENTS[dept].list.map(p => ({ key: p, label: p }))] : [];
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <StatusBar style={C.isDark ? 'light' : 'dark'} />
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <View>
-          <Text style={[s.h1, { color: '#ff7a00' }]}>CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text></Text>
-          <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
-        </View>
-        <View style={s.row}>
-          <Pressable onPress={() => setScreen('feedback')} style={[s.iconBtn, { borderColor: C.line, marginRight: 4 }]}>
-            <Text style={{ color: C.text }}>💬</Text>
-          </Pressable>
-          <Pressable onPress={() => setDarkMode(!darkMode)} style={[s.iconBtn, { borderColor: C.line }]}>
-            <Text style={{ color: C.text }}>{darkMode ? '○' : '●'}</Text>
-          </Pressable>
-          <Pressable onPress={() => setLang(lang === 'th' ? 'en' : 'th')} style={[s.iconBtn, { borderColor: C.line, marginLeft: 4 }]}>
-            <Text style={{ color: C.text, fontWeight: '700', fontSize: 11 }}>{lang === 'th' ? 'EN' : 'TH'}</Text>
-          </Pressable>
-          <Pressable onPress={() => setScreen(session ? 'me' : 'auth')} style={[s.profileBtn, { backgroundColor: C.text, marginLeft: 8 }]}>
-            <Text style={{ color: C.bg, fontWeight: '600', fontSize: 12 }}>{session ? t.myProfile : t.login}</Text>
-          </Pressable>
+        <View style={s.headerInner}>
+          <View>
+            <Text style={[s.h1, { color: '#ff7a00' }]}>CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text></Text>
+            <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
+          </View>
+          <View style={s.row}>
+            <Pressable onPress={() => setScreen('feedback')} style={[s.iconBtn, { borderColor: C.line, marginRight: 4 }]}>
+              <Text style={{ color: C.text }}>💬</Text>
+            </Pressable>
+            <Pressable onPress={() => setDarkMode(!darkMode)} style={[s.iconBtn, { borderColor: C.line }]}>
+              <Text style={{ color: C.text }}>{darkMode ? '○' : '●'}</Text>
+            </Pressable>
+            <Pressable onPress={() => setLang(lang === 'th' ? 'en' : 'th')} style={[s.iconBtn, { borderColor: C.line, marginLeft: 4 }]}>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 11 }}>{lang === 'th' ? 'EN' : 'TH'}</Text>
+            </Pressable>
+            <Pressable onPress={() => setScreen(session ? 'me' : 'auth')} style={[s.profileBtn, { backgroundColor: C.text, marginLeft: 8 }]}>
+              <Text style={{ color: C.bg, fontWeight: '600', fontSize: 12 }}>{session ? t.myProfile : t.login}</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
       <FlatList
         data={list}
         keyExtractor={(p) => String(p.id)}
-        contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}
+        contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadCrew} tintColor={C.text} />}
         ListHeaderComponent={
           <View>
-            <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 16 }]} />
+            <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }]} />
 
-            <ScrollView {...chipRowProps}>
+            {/* ปุ่มกดเปิดตัวกรองแบบ Modal */}
+            <View style={[s.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
+              <DropdownBtn label={provFilter ? (lang === 'en' ? PROVINCES_MAP[provFilter] : provFilter) : t.allProvinces} onPress={() => setModalType('province')} C={C} active={!!provFilter} />
+              <DropdownBtn label={engFilter ? ENGLISH_LEVELS.find(l => l.key === engFilter)?.label : t.allEng} onPress={() => setModalType('eng')} C={C} active={!!engFilter} />
+              <DropdownBtn label={dept ? DEPARTMENTS[dept][lang] : t.allDepts} onPress={() => setModalType('dept')} C={C} active={!!dept} />
+              {!!dept && (
+                <DropdownBtn label={pos || t.allPos} onPress={() => setModalType('pos')} C={C} active={!!pos} />
+              )}
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
-              <MinimalChip label={t.allProvinces} active={!provFilter} onPress={() => setProvFilter('')} C={C} />
-              {PROVINCES.map((prov) => (
-                <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={provFilter === prov} onPress={() => setProvFilter(provFilter === prov ? '' : prov)} C={C} />
-              ))}
-            </ScrollView>
+            </View>
 
-            <ScrollView {...chipRowProps}>
-              <MinimalChip label={t.allEng} active={!engFilter} onPress={() => setEngFilter('')} C={C} />
-              {ENGLISH_LEVELS.map((lvl) => (
-                <MinimalChip key={lvl.key} label={lvl.label} active={engFilter === lvl.key} onPress={() => setEngFilter(engFilter === lvl.key ? '' : lvl.key)} C={C} />
-              ))}
-            </ScrollView>
-
-            <ScrollView {...chipRowProps}>
-              <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
-              {Object.keys(DEPARTMENTS).map((d) => (
-                <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => { setDept(d); setPos(''); }} C={C} />
-              ))}
-            </ScrollView>
-
-            {!!dept && (
-              <View style={[s.wrap, { marginBottom: 8 }]}>
-                {DEPARTMENTS[dept].list.map((p) => (
-                  <MinimalChip key={p} label={p} active={pos === p} onPress={() => setPos(pos === p ? '' : p)} C={C} />
-                ))}
-              </View>
-            )}
             <Text style={{ color: C.muted, fontSize: 12, marginBottom: 12, letterSpacing: 0.5 }}>{t.found} {list.length} {t.crewMembers}</Text>
           </View>
         }
@@ -339,15 +348,61 @@ export default function App() {
                       </Pressable>
                     </View>
                   </View>
-                  <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }}>{p.position || '-'}</Text>
-                  <Text style={{ color: C.muted, fontSize: 11, marginTop: 6, letterSpacing: 0.3 }}>{t.exp}: {p.experience || 0} {t.yrs} / {fmtProvince(p.province, lang)} / {fmtMoney(p.rate, lang)}</Text>
+                  <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }} numberOfLines={1}>{p.position || '-'}</Text>
+                  <Text style={{ color: C.muted, fontSize: 11, marginTop: 6, letterSpacing: 0.3 }} numberOfLines={1}>{t.exp}: {p.experience || 0} {t.yrs} / {fmtProvince(p.province, lang)} / {fmtMoney(p.rate, lang)}</Text>
                 </View>
               </View>
             </Pressable>
           );
         }}
       />
+
+      {/* Modal เลือกตัวกรอง */}
+      <SelectionModal
+        visible={modalType === 'province'}
+        title={t.pickProvince}
+        data={provinceList}
+        selected={provFilter}
+        onSelect={setProvFilter}
+        onClose={() => setModalType(null)}
+        C={C}
+      />
+      <SelectionModal
+        visible={modalType === 'eng'}
+        title={t.engSkillLabel}
+        data={engList}
+        selected={engFilter}
+        onSelect={setEngFilter}
+        onClose={() => setModalType(null)}
+        C={C}
+      />
+      <SelectionModal
+        visible={modalType === 'dept'}
+        title={t.selectDept}
+        data={deptList}
+        selected={dept}
+        onSelect={(val) => { setDept(val); setPos(''); }}
+        onClose={() => setModalType(null)}
+        C={C}
+      />
+      <SelectionModal
+        visible={modalType === 'pos'}
+        title={t.mainPos}
+        data={posList}
+        selected={pos}
+        onSelect={setPos}
+        onClose={() => setModalType(null)}
+        C={C}
+      />
     </SafeAreaView>
+  );
+}
+
+function DropdownBtn({ label, onPress, C, active }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line, flexDirection: 'row', alignItems: 'center' }, active && { backgroundColor: C.text }]}>
+      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label} ▾</Text>
+    </Pressable>
   );
 }
 
@@ -357,10 +412,12 @@ function PolicyScreen({ lang, C, onBack }) {
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.policyTitle}</Text>
-        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        <View style={s.headerInner}>
+          <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.policyTitle}</Text>
+          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
         <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>1. เงื่อนไขการใช้งาน (Terms of Service)</Text>
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
           แอปพลิเคชัน Crewbase.th เป็นเพียงสื่อกลางในการเชื่อมโยงข้อมูลระหว่างผู้หางานในวงการบันเทิงและผู้ว่าจ้าง ทางแพลตฟอร์มไม่มีส่วนเกี่ยวข้องกับการตกลงค่าจ้าง สัญญาจ้าง หรือข้อพิพาทใดๆ ที่เกิดขึ้นระหว่างผู้ใช้งานทั้งสองฝ่าย ผู้ใช้งานต้องใช้วิจารณญาณและตรวจสอบความถูกต้องด้วยตนเอง
@@ -415,10 +472,12 @@ function FeedbackScreen({ lang, C, session, onBack }) {
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <Text style={[s.h1, { color: C.text }]}>{t.feedbackTitle}</Text>
-        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        <View style={s.headerInner}>
+          <Text style={[s.h1, { color: C.text }]}>{t.feedbackTitle}</Text>
+          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16 }}>{t.feedbackDesc}</Text>
 
         <TextInput placeholder={t.feedbackName} placeholderTextColor={C.muted} value={name} onChangeText={setName} style={inputStyle} />
@@ -474,10 +533,12 @@ function AuthScreen({ lang, C, onBack, onDone }) {
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <Text style={[s.h1, { color: C.text }]}>{mode === 'login' ? t.loginTitle : t.signupTitle}</Text>
-        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        <View style={s.headerInner}>
+          <Text style={[s.h1, { color: C.text }]}>{mode === 'login' ? t.loginTitle : t.signupTitle}</Text>
+          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
         <TextInput placeholder={t.email} placeholderTextColor={C.muted} value={email} onChangeText={setEmail}
           autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={inputStyle} />
         <TextInput placeholder={t.password} placeholderTextColor={C.muted} value={password} onChangeText={setPassword}
@@ -510,6 +571,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [consent, setConsent] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // ควบคุม Modal ในหน้าแก้ไขโปรไฟล์
+  const [modalType, setModalType] = useState(null); // 'eng' | 'dept' | 'province'
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -564,7 +628,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     try {
       const response = await fetch(uri);
       const blob = await response.blob();
-      // ดูชนิดไฟล์จากตัวไฟล์จริง (บนเว็บ uri จะเป็น data:/blob: ไม่มีนามสกุล)
       const isPng = blob.type === 'image/png' || uri.toLowerCase().endsWith('.png');
       const ext = isPng ? 'png' : 'jpg';
       const fileName = `${userId}-${Date.now()}.${ext}`;
@@ -646,12 +709,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   }
 
   const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
-  const chipRowProps = {
-    horizontal: true,
-    showsHorizontalScrollIndicator: false,
-    style: { marginBottom: 12, marginHorizontal: -L.gutter },
-    contentContainerStyle: { paddingHorizontal: L.gutter },
-  };
 
   if (loadingProfile) {
     return (
@@ -666,10 +723,12 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     return (
       <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
         <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-          <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.myProfile}</Text>
-          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+          <View style={s.headerInner}>
+            <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.myProfile}</Text>
+            <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+          </View>
         </View>
-        <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
+        <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
           <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
 
           {/* Business Card View */}
@@ -720,13 +779,19 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   }
 
   // --- EDIT MODE ---
+  const engListMe = ENGLISH_LEVELS;
+  const deptListMe = Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }));
+  const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
+
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
-        <Pressable onPress={() => setIsEditing(false)}><Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text></Pressable>
+        <View style={s.headerInner}>
+          <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
+          <Pressable onPress={() => setIsEditing(false)}><Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text></Pressable>
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={pickImage}>
           <Avatar uri={f.avatar} name={f.name} size={80} C={C} placeholder="+" />
         </Pressable>
@@ -738,16 +803,14 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.engNamePlaceholder} placeholderTextColor={C.muted} value={f.english_name} onChangeText={up('english_name')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.engSkillLabel}</Text>
-        <ScrollView {...chipRowProps}>
-          {ENGLISH_LEVELS.map(lvl => (
-            <MinimalChip key={lvl.key} label={lvl.label} active={f.english_skill === lvl.key} onPress={() => up('english_skill')(lvl.key)} C={C} />
-          ))}
-        </ScrollView>
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={f.english_skill ? ENGLISH_LEVELS.find(l => l.key === f.english_skill)?.label : '-'} onPress={() => setModalType('engMe')} C={C} active={true} />
+        </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.selectDept}</Text>
-        <ScrollView {...chipRowProps}>
-          {Object.keys(DEPARTMENTS).map(d => <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => setDept(d)} C={C} />)}
-        </ScrollView>
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={dept ? DEPARTMENTS[dept][lang] : '-'} onPress={() => setModalType('deptMe')} C={C} active={true} />
+        </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>
           {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{dept === 'Other' ? (customPos || t.noneSelected) : (f.position || t.noneSelected)}</Text>
@@ -765,11 +828,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.dailyRate} placeholderTextColor={C.muted} keyboardType="numeric" value={f.rate} onChangeText={up('rate')} style={inputStyle} />
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>{t.pickProvince}</Text>
-        <ScrollView {...chipRowProps}>
-          {PROVINCES.map(prov => (
-            <MinimalChip key={prov} label={lang === 'en' ? PROVINCES_MAP[prov] : prov} active={f.province === prov} onPress={() => up('province')(prov)} C={C} />
-          ))}
-        </ScrollView>
+        <View style={{ marginBottom: 12 }}>
+          <DropdownBtn label={f.province ? (lang === 'en' ? PROVINCES_MAP[f.province] : f.province) : t.pickProvince} onPress={() => setModalType('provMe')} C={C} active={!!f.province} />
+        </View>
 
         <TextInput placeholder={t.phoneOpt} placeholderTextColor={C.muted} keyboardType="phone-pad" value={f.phone} onChangeText={up('phone')} style={inputStyle} />
         <TextInput placeholder={t.emailOpt} placeholderTextColor={C.muted} keyboardType="email-address" autoCapitalize="none" value={f.email} onChangeText={up('email')} style={inputStyle} />
@@ -801,6 +862,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           </Pressable>
         )}
       </ScrollView>
+
+      {/* Modal สำหรับหน้า MeScreen */}
+      <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'deptMe'} title={t.selectDept} data={deptListMe} selected={dept} onSelect={setDept} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
@@ -823,10 +889,12 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
-        <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{p.name}</Text>
-        <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        <View style={s.headerInner}>
+          <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{p.name}</Text>
+          <Pressable onPress={onBack}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
+        </View>
       </View>
-      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter }}>
+      <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
         <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20 }]}>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => toggleFavorite(p.id)} style={[s.row, { borderWidth: 1, borderColor: C.line, paddingHorizontal: 10, paddingVertical: 4 }]}>
@@ -888,12 +956,13 @@ function MinimalChip({ label, active, onPress, C }) {
 
 const s = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1 },
+  header: { borderBottomWidth: 1 },
+  headerInner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, maxWidth: MAX_W, alignSelf: 'center', width: '100%' },
   h1: { fontSize: 16, fontWeight: '700', letterSpacing: 1 },
   input: { borderWidth: 1, borderRadius: 0, padding: 12, fontSize: 14, width: '100%' },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, marginRight: 6, marginBottom: 6 },
   chipText: { fontSize: 12, fontWeight: '500', letterSpacing: 0.3 },
-  card: { borderWidth: 1, padding: 16, marginBottom: 12 },
+  card: { borderWidth: 1, padding: 16, marginBottom: 12, maxWidth: MAX_W, alignSelf: 'center', width: '100%' },
   uploadBtn: { paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1 },
   btn: { padding: 14, alignItems: 'center', width: '100%', marginBottom: 12, borderWidth: 1, borderColor: 'transparent' },
   btnText: { fontWeight: '600', fontSize: 14, letterSpacing: 0.5 },
