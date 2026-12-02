@@ -283,7 +283,10 @@ export default function App() {
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <View style={s.headerInner}>
           <View>
-            <Text style={[s.h1, { color: '#ff7a00' }]}>CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text></Text>
+            <Text style={[s.h1, { color: '#ff7a00' }]}>
+              CREWBASE<Text style={{ color: C.text, fontWeight: '300' }}>.TH</Text>
+              <Text style={{ color: '#ff7a00', fontSize: 10, fontWeight: '600' }}> beta</Text>
+            </Text>
             <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
           </View>
           <View style={s.row}>
