@@ -36,10 +36,10 @@ function showAlert(title, message = '', buttons) {
 }
 
 const DEPARTMENTS = {
-  'Direction': { en: 'Direction', th: 'กำกับ', list: ['Director', '1st AD', '2nd AD', 'Screenwriter / Script Writer', 'Script / Continuity', 'Slate', 'Report', 'Creative'] },
+  'Direction': { en: 'Direction', th: 'กำกับ', list: ['Director', '1st AD', '2nd AD', 'Screenwriter / Script Writer', 'Script / Continuity', 'Creative'] },
   'Production': { en: 'Production', th: 'อำนวยการผลิต', list: ['Producer', 'Line Producer', 'Production Manager', 'Production Coordinator', 'Location Manager', 'Casting', 'PA'] },
   'Location': { en: 'Location', th: 'โลเคชั่น', list: ['Location Manager', 'Location Scout', 'Unit Manager', 'Site Coordinator'] },
-  'Camera': { en: 'Camera', th: 'กล้อง', list: ['DOP', 'Camera Operator', '1st AC (Focus Puller)', '2nd AC', 'DIT', 'Steadicam / Gimbal Operator', 'Drone Pilot', 'Still / BTS Photographer'] },
+  'Camera': { en: 'Camera', th: 'กล้อง', list: ['DOP', 'Camera Operator', '1st AC (Focus Puller)', '2nd AC', 'DIT', 'Steadicam / Gimbal Operator', 'Drone Pilot', 'Still / BTS Photographer', 'Slate', 'Report'] },
   'Lighting & Grip': { en: 'Lighting & Grip', th: 'ไฟ & กริป', list: ['Gaffer', 'Best Boy', 'Electrician', 'Key Grip', 'Grip'] },
   'Sound': { en: 'Sound', th: 'เสียง', list: ['Production Sound Mixer', 'Boom Operator'] },
   'Art': { en: 'Art', th: 'ศิลป์', list: ['Production Designer', 'Art Director', 'Set Dresser', 'Props Master', 'Art Assistant'] },
@@ -319,13 +319,13 @@ export default function App() {
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
             </View>
 
-            {/* หมวดแผนก (Chips หลายบรรทัด) */}
+            {/* หมวดแผนก (Chips หลายบรรทัด - ย้าย "ทุกแผนก" ไปท้ายสุด) */}
             <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.selectDept}</Text>
             <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
-              <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
               {Object.keys(DEPARTMENTS).map((d) => (
                 <MinimalChip key={d} label={DEPARTMENTS[d][lang]} active={dept === d} onPress={() => { setDept(dept === d ? '' : d); setPos(''); }} C={C} />
               ))}
+              <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
             </View>
 
             {/* หมวดตำแหน่งงาน (Chips หลายบรรทัด) */}
