@@ -114,7 +114,7 @@ const T = {
     search: 'ค้นหา ชื่อ, ทักษะ, ตำแหน่ง...',
     allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', allPos: 'ทุกตำแหน่ง', found: 'พบ', crewMembers: 'คน',
     exp: 'ประสบการณ์', yrs: 'ปี', rate: 'เรทค่าตัว', province: 'จังหวัด', favoritesTab: '★ คนโปรด',
-    selectDept: 'เลือกแผนก:', mainPos: 'ตำแหน่ง:', noneSelected: 'ยังไม่เลือก',
+    selectDept: 'เลือกแผนก:', mainPos: 'ตำแหน่ง (เลือกได้มากกว่า 1):', noneSelected: 'ยังไม่เลือก',
     customPosPlaceholder: 'ระบุตำแหน่ง...', uploadPhoto: 'อัปโหลดรูปภาพ',
     namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
     engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
@@ -312,14 +312,12 @@ export default function App() {
           <View>
             <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }]} />
 
-            {/* แถวตัวกรองแบบ Modal (จังหวัด, ภาษา) + ปุ่มคนโปรด */}
             <View style={[s.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
               <DropdownBtn label={provFilter ? (lang === 'en' ? PROVINCES_MAP[provFilter] : provFilter) : t.allProvinces} onPress={() => setModalType('province')} C={C} active={!!provFilter} />
               <DropdownBtn label={engFilter ? ENGLISH_LEVELS.find(l => l.key === engFilter)?.label : t.allEng} onPress={() => setModalType('eng')} C={C} active={!!engFilter} />
               <MinimalChip label={t.favoritesTab} active={showOnlyFavs} onPress={() => setShowOnlyFavs(!showOnlyFavs)} C={C} />
             </View>
 
-            {/* หมวดแผนก (Chips หลายบรรทัด - ย้าย "ทุกแผนก" ไปท้ายสุด) */}
             <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.selectDept}</Text>
             <View style={[s.wrap, { marginBottom: 12, backgroundColor: C.cardBg, padding: 10, borderWidth: 1, borderColor: C.line, borderRadius: 4 }]}>
               {Object.keys(DEPARTMENTS).map((d) => (
@@ -328,7 +326,6 @@ export default function App() {
               <MinimalChip label={t.allDepts} active={!dept} onPress={() => { setDept(''); setPos(''); }} C={C} />
             </View>
 
-            {/* หมวดตำแหน่งงาน (Chips หลายบรรทัด) */}
             {!!dept && (
               <>
                 <Text style={{ color: C.muted, fontSize: 12, marginBottom: 4 }}>{t.mainPos}</Text>
@@ -346,6 +343,7 @@ export default function App() {
         }
         renderItem={({ item: p }) => {
           const isFav = favorites.includes(p.id);
+          const allPositions = [p.position, ...(p.other_positions || [])].filter(Boolean).join(', ');
           return (
             <Pressable style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg }]} onPress={() => { setSelectedId(p.id); setScreen('detail'); }}>
               <View style={[s.row, { alignItems: 'flex-start' }]}>
@@ -361,7 +359,7 @@ export default function App() {
                       </Pressable>
                     </View>
                   </View>
-                  <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }} numberOfLines={1}>{p.position || '-'}</Text>
+                  <Text style={{ color: C.muted, fontSize: 13, marginTop: 2, fontWeight: '400' }} numberOfLines={1}>{allPositions || '-'}</Text>
                   <Text style={{ color: C.muted, fontSize: 11, marginTop: 6, letterSpacing: 0.3 }} numberOfLines={1}>{t.exp}: {p.experience || 0} {t.yrs} / {fmtProvince(p.province, lang)} / {fmtMoney(p.rate, lang)}</Text>
                 </View>
               </View>
@@ -534,7 +532,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
   );
 }
 
-const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', position: '', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', avatar: '' };
+const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', avatar: '' };
 
 function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const t = T[lang];
@@ -545,6 +543,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [profileId, setProfileId] = useState(null);
   const [f, setF] = useState(EMPTY_FORM);
   const [dept, setDept] = useState('Direction');
+  const [selectedPositions, setSelectedPositions] = useState([]);
   const [customPos, setCustomPos] = useState('');
   const [consent, setConsent] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -561,15 +560,16 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     const { data, error } = await supabase.from('crew_profiles').select('*').eq('user_id', userId).maybeSingle();
     if (error) showAlert(t.loadFail, error.message);
     if (data) {
-      const d = data.position ? deptKeyOf(data.position) : 'Direction';
+      const allPos = [data.position, ...(data.other_positions || [])].filter(Boolean);
+      const d = allPos.length ? deptKeyOf(allPos[0]) : 'Direction';
       setProfileId(data.id);
       setDept(d);
-      setCustomPos(d === 'Other' ? (data.position || '') : '');
+      setSelectedPositions(allPos);
+      setCustomPos(d === 'Other' ? (allPos[0] || '') : '');
       setF({
         name: data.name || '',
         english_name: data.english_name || '',
         english_skill: data.english_skill || 'None',
-        position: d === 'Other' ? '' : (data.position || ''),
         experience: data.experience ? String(data.experience) : '',
         rate: data.rate ? String(data.rate) : '',
         province: data.province || '',
@@ -630,13 +630,15 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     setSaving(true);
     try {
       const avatarUrl = await uploadImageIfNeeded(f.avatar);
+      const finalPositions = dept === 'Other' ? (customPos.trim() ? [customPos.trim()] : []) : selectedPositions;
 
       const payload = {
         user_id: userId,
         name: f.name.trim(),
         english_name: f.english_name ? f.english_name.trim() : null,
         english_skill: f.english_skill || 'None',
-        position: dept === 'Other' ? customPos.trim() : (f.position || ''),
+        position: finalPositions[0] || null,
+        other_positions: finalPositions.slice(1),
         experience: parseInt(f.experience) || 0,
         rate: parseInt(f.rate) || 0,
         province: f.province || null,
@@ -697,6 +699,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
 
   const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
   const engListMe = ENGLISH_LEVELS;
+  const allPosDisplay = selectedPositions.join(', ');
 
   // --- VIEW MODE (นามบัตรดิจิทัล แบบกะทัดรัด) ---
   if (!isEditing) {
@@ -735,7 +738,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
                 <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
                 <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{f.name || '-'}</Text>
                 {!!f.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
-                <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{f.position || '-'}</Text>
+                <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{allPosDisplay || '-'}</Text>
               </View>
             </View>
           </View>
@@ -793,16 +796,22 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>
-          {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{dept === 'Other' ? (customPos || t.noneSelected) : (f.position || t.noneSelected)}</Text>
+          {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{dept === 'Other' ? (customPos || t.noneSelected) : (selectedPositions.length ? selectedPositions.join(', ') : t.noneSelected)}</Text>
         </Text>
 
         {dept === 'Other' ? (
           <TextInput placeholder={t.customPosPlaceholder} placeholderTextColor={C.muted} value={customPos} onChangeText={setCustomPos} style={inputStyle} />
         ) : (
           <View style={[s.wrap, { marginBottom: 12 }]}>
-            {DEPARTMENTS[dept].list.map(p => (
-              <MinimalChip key={p} label={p} active={f.position === p} onPress={() => up('position')(p)} C={C} />
-            ))}
+            {DEPARTMENTS[dept].list.map(p => {
+              const active = selectedPositions.includes(p);
+              return (
+                <MinimalChip key={p} label={p} active={active} onPress={() => {
+                  if (active) setSelectedPositions(selectedPositions.filter(x => x !== p));
+                  else setSelectedPositions([...selectedPositions, p]);
+                }} C={C} />
+              );
+            })}
           </View>
         )}
 
@@ -865,6 +874,7 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
 
   const isMine = session && p.user_id === session.user.id;
   const isFav = favorites.includes(p.id);
+  const allPosDisplay = [p.position, ...(p.other_positions || [])].filter(Boolean).join(', ');
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -908,7 +918,7 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
               <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
               {!!p.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
               {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
-              <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{p.position || '-'}</Text>
+              <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{allPosDisplay || '-'}</Text>
             </View>
           </View>
         </View>
