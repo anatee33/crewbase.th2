@@ -145,8 +145,8 @@ const fmtMoney = (n, lang) => n ? `${Number(n).toLocaleString('th-TH')} ฿` : (
 const fmtProvince = (p, lang) => lang === 'en' ? (PROVINCES_MAP[p] || p) : p;
 
 const MINIMAL_THEMES = {
-  light: { bg: '#ffffff', panel: '#ffffff', card: '#ffffff', line: '#111111', text: '#111111', muted: '#666666', accent: '#111111', primary: '#111111', danger: '#ff3b30', isDark: false },
-  dark: { bg: '#000000', panel: '#000000', card: '#000000', line: '#333333', text: '#ffffff', muted: '#888888', accent: '#ffffff', primary: '#ffffff', danger: '#ff453a', isDark: true }
+  light: { bg: '#ffffff', panel: '#ffffff', cardBg: '#f4f4f4', line: '#111111', text: '#111111', muted: '#666666', accent: '#111111', primary: '#111111', danger: '#ff3b30', isDark: false },
+  dark: { bg: '#000000', panel: '#000000', cardBg: '#181818', line: '#333333', text: '#ffffff', muted: '#888888', accent: '#ffffff', primary: '#ffffff', danger: '#ff453a', isDark: true }
 };
 
 const MAX_W = 960;
@@ -157,7 +157,6 @@ function useLayout() {
   return { gutter };
 }
 
-// Modal เลือกรายการ
 function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }) {
   if (!visible) return null;
   return (
@@ -199,8 +198,7 @@ export default function App() {
   const [provFilter, setProvFilter] = useState('');
   const [engFilter, setEngFilter] = useState('');
 
-  // ควบคุมการเปิด Modal ตัวกรอง
-  const [modalType, setModalType] = useState(null); // 'province' | 'eng' | 'dept' | 'pos'
+  const [modalType, setModalType] = useState(null);
 
   const t = T[lang];
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
@@ -276,7 +274,6 @@ export default function App() {
   if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
   if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
 
-  // เตรียมข้อมูลสำหรับ Modal
   const provinceList = [{ key: '', label: t.allProvinces }, ...PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }))];
   const engList = [{ key: '', label: t.allEng }, ...ENGLISH_LEVELS];
   const deptList = [{ key: '', label: t.allDepts }, ...Object.keys(DEPARTMENTS).map(d => ({ key: d, label: DEPARTMENTS[d][lang] }))];
@@ -317,7 +314,6 @@ export default function App() {
           <View>
             <TextInput value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={C.muted} style={[s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }]} />
 
-            {/* ปุ่มกดเปิดตัวกรองแบบ Modal */}
             <View style={[s.row, { flexWrap: 'wrap', marginBottom: 12 }]}>
               <DropdownBtn label={provFilter ? (lang === 'en' ? PROVINCES_MAP[provFilter] : provFilter) : t.allProvinces} onPress={() => setModalType('province')} C={C} active={!!provFilter} />
               <DropdownBtn label={engFilter ? ENGLISH_LEVELS.find(l => l.key === engFilter)?.label : t.allEng} onPress={() => setModalType('eng')} C={C} active={!!engFilter} />
@@ -357,43 +353,10 @@ export default function App() {
         }}
       />
 
-      {/* Modal เลือกตัวกรอง */}
-      <SelectionModal
-        visible={modalType === 'province'}
-        title={t.pickProvince}
-        data={provinceList}
-        selected={provFilter}
-        onSelect={setProvFilter}
-        onClose={() => setModalType(null)}
-        C={C}
-      />
-      <SelectionModal
-        visible={modalType === 'eng'}
-        title={t.engSkillLabel}
-        data={engList}
-        selected={engFilter}
-        onSelect={setEngFilter}
-        onClose={() => setModalType(null)}
-        C={C}
-      />
-      <SelectionModal
-        visible={modalType === 'dept'}
-        title={t.selectDept}
-        data={deptList}
-        selected={dept}
-        onSelect={(val) => { setDept(val); setPos(''); }}
-        onClose={() => setModalType(null)}
-        C={C}
-      />
-      <SelectionModal
-        visible={modalType === 'pos'}
-        title={t.mainPos}
-        data={posList}
-        selected={pos}
-        onSelect={setPos}
-        onClose={() => setModalType(null)}
-        C={C}
-      />
+      <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'dept'} title={t.selectDept} data={deptList} selected={dept} onSelect={(val) => { setDept(val); setPos(''); }} onClose={() => setModalType(null)} C={C} />
+      <SelectionModal visible={modalType === 'pos'} title={t.mainPos} data={posList} selected={pos} onSelect={setPos} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
   );
 }
@@ -572,8 +535,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // ควบคุม Modal ในหน้าแก้ไขโปรไฟล์
-  const [modalType, setModalType] = useState(null); // 'eng' | 'dept' | 'province'
+  const [modalType, setModalType] = useState(null);
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -718,7 +680,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
     );
   }
 
-  // --- VIEW MODE (นามบัตรดิจิทัล) ---
+  // --- VIEW MODE (นามบัตรดิจิทัล แบบกะทัดรัด) ---
   if (!isEditing) {
     return (
       <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -731,48 +693,50 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
           <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', marginBottom: 16, letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
 
-          {/* Business Card View */}
-          <View style={[s.card, { borderColor: C.line, backgroundColor: C.panel, position: 'relative', overflow: 'hidden', padding: 20 }]}>
+          {/* Business Card View (Compact & Light Gray Background) */}
+          <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
             {/* ลายน้ำสีส้มตรงกลาง */}
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
-              <Text style={{ fontSize: 26, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
+              <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
             </View>
 
             <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
-              {/* ฝั่งซ้าย: ข้อมูล (แสดงเฉพาะที่มีค่า) */}
+              {/* ฝั่งซ้าย: ข้อมูล */}
               <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={[s.detail, { color: C.muted }]}>{t.exp}: <Text style={{ color: C.text }}>{f.experience || 0} {t.yrs}</Text></Text>
-                <Text style={[s.detail, { color: C.muted }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(f.rate, lang)}</Text></Text>
-                {!!f.province && <Text style={[s.detail, { color: C.muted }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(f.province, lang)}</Text></Text>}
-                {!!f.phone && <Text style={[s.detail, { color: C.muted }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{f.phone}</Text></Text>}
-                {!!f.email && <Text style={[s.detail, { color: C.muted }]}>Email: <Text style={{ color: C.text }}>{f.email}</Text></Text>}
-                {!!f.line_id && <Text style={[s.detail, { color: C.muted }]}>{t.lineId}: <Text style={{ color: C.text }}>{f.line_id}</Text></Text>}
-                {!!f.english_skill && f.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted }]}>Eng Skill: <Text style={{ color: C.text }}>{f.english_skill}</Text></Text>}
-                {!!f.skills && <Text style={[s.detail, { color: C.muted }]}>{t.skills}: <Text style={{ color: C.text }}>{f.skills}</Text></Text>}
+                <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{f.experience || 0} {t.yrs}</Text></Text>
+                <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(f.rate, lang)}</Text></Text>
+                {!!f.province && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(f.province, lang)}</Text></Text>}
+                {!!f.phone && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{f.phone}</Text></Text>}
+                {!!f.email && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Email: <Text style={{ color: C.text }}>{f.email}</Text></Text>}
+                {!!f.line_id && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.lineId}: <Text style={{ color: C.text }}>{f.line_id}</Text></Text>}
+                {!!f.english_skill && f.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{f.english_skill}</Text></Text>}
+                {!!f.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{f.skills}</Text></Text>}
               </View>
 
               {/* ฝั่งขวา: รูป ชื่อ ตำแหน่ง */}
-              <View style={{ width: 120, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-                <Avatar uri={f.avatar} name={f.name} size={60} C={C} />
-                <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 8, fontSize: 15 }]}>{f.name || '-'}</Text>
-                {!!f.english_name && <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
-                <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{f.position || '-'}</Text>
+              <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
+                <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
+                <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{f.name || '-'}</Text>
+                {!!f.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
+                <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{f.position || '-'}</Text>
               </View>
             </View>
           </View>
 
-          <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 16 }]} onPress={() => setIsEditing(true)}>
-            <Text style={[s.btnText, { color: C.bg }]}>{t.editProfile}</Text>
-          </Pressable>
+          <View style={{ maxWidth: 460, alignSelf: 'center', width: '100%' }}>
+            <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 16 }]} onPress={() => setIsEditing(true)}>
+              <Text style={[s.btnText, { color: C.bg }]}>{t.editProfile}</Text>
+            </Pressable>
 
-          <Pressable onPress={goToPolicy} style={{ alignItems: 'center', marginTop: 8, marginBottom: 8 }}>
-            <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
-          </Pressable>
+            <Pressable onPress={goToPolicy} style={{ alignItems: 'center', marginTop: 8, marginBottom: 8 }}>
+              <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
+            </Pressable>
 
-          <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4 }]} onPress={logout}>
-            <Text style={[s.btnText, { color: C.text }]}>{t.logout}</Text>
-          </Pressable>
+            <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4 }]} onPress={logout}>
+              <Text style={[s.btnText, { color: C.text }]}>{t.logout}</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -863,7 +827,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         )}
       </ScrollView>
 
-      {/* Modal สำหรับหน้า MeScreen */}
       <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'deptMe'} title={t.selectDept} data={deptListMe} selected={dept} onSelect={setDept} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
@@ -895,7 +858,7 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
-        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20 }]}>
+        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20, maxWidth: 460, alignSelf: 'center', width: '100%' }]}>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => toggleFavorite(p.id)} style={[s.row, { borderWidth: 1, borderColor: C.line, paddingHorizontal: 10, paddingVertical: 4 }]}>
             <Text style={{ fontSize: 14, marginRight: 4, color: isFav ? '#ffcc00' : C.text }}>{isFav ? '★' : '☆'}</Text>
@@ -903,31 +866,32 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
           </Pressable>
         </View>
 
-        <View style={[s.card, { borderColor: C.line, backgroundColor: C.panel, position: 'relative', overflow: 'hidden', padding: 20 }]}>
+        {/* Business Card View (Compact & Light Gray Background) */}
+        <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
           {/* ลายน้ำสีส้มตรงกลาง */}
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
-            <Text style={{ fontSize: 26, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
+            <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
           </View>
 
           <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
             <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={[s.detail, { color: C.muted }]}>{t.exp}: <Text style={{ color: C.text }}>{p.experience || 0} {t.yrs}</Text></Text>
-              <Text style={[s.detail, { color: C.muted }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(p.rate, lang)}</Text></Text>
-              {!!p.province && <Text style={[s.detail, { color: C.muted }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(p.province, lang)}</Text></Text>}
-              {!!p.phone && <Text style={[s.detail, { color: C.muted }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{p.phone}</Text></Text>}
-              {!!p.email && <Text style={[s.detail, { color: C.muted }]}>Email: <Text style={{ color: C.text }}>{p.email}</Text></Text>}
-              {!!p.line_id && <Text style={[s.detail, { color: C.muted }]}>{t.lineId}: <Text style={{ color: C.text }}>{p.line_id}</Text></Text>}
-              {!!p.english_skill && p.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted }]}>Eng Skill: <Text style={{ color: C.text }}>{p.english_skill}</Text></Text>}
-              {!!p.skills && <Text style={[s.detail, { color: C.muted }]}>{t.skills}: <Text style={{ color: C.text }}>{p.skills}</Text></Text>}
+              <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{p.experience || 0} {t.yrs}</Text></Text>
+              <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(p.rate, lang)}</Text></Text>
+              {!!p.province && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(p.province, lang)}</Text></Text>}
+              {!!p.phone && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{p.phone}</Text></Text>}
+              {!!p.email && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Email: <Text style={{ color: C.text }}>{p.email}</Text></Text>}
+              {!!p.line_id && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.lineId}: <Text style={{ color: C.text }}>{p.line_id}</Text></Text>}
+              {!!p.english_skill && p.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{p.english_skill}</Text></Text>}
+              {!!p.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{p.skills}</Text></Text>}
             </View>
 
-            <View style={{ width: 120, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-              <Avatar uri={p.avatar} name={p.name} size={60} C={C} />
-              <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 8, fontSize: 15 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
-              {!!p.english_name && <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
+            <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
+              <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
+              <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
+              {!!p.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
               {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
-              <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{p.position || '-'}</Text>
+              <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{p.position || '-'}</Text>
             </View>
           </View>
         </View>
