@@ -79,6 +79,8 @@ const PROVINCES_MAP = {
 
 const PROVINCES = Object.keys(PROVINCES_MAP);
 
+const DESC_MAX = 500;
+
 const T = {
   en: {
     subtitle: 'ตลาดนัดคนกอง', myProfile: 'Profile', login: 'Login',
@@ -92,6 +94,7 @@ const T = {
     engSkillLabel: 'English Communication Skill:',
     experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (e.g. 1500-2000)', pickProvince: 'Province:',
     phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
+    description: 'About', descriptionPlaceholder: 'About you / work history / equipment (shown on profile page only)',
     saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
     editProfile: 'Edit Profile', cancelEdit: 'Cancel',
     consentText: 'I consent to display my professional profile on crewbase.th (PDPA).',
@@ -107,7 +110,8 @@ const T = {
     feedbackTitle: 'Feedback', feedbackDesc: 'Send us your thoughts or bug report.',
     feedbackName: 'Name (Optional)', feedbackContact: 'Contact (Optional)',
     feedbackMsg: 'Message *', sendFeedback: 'Send', feedbackSuccess: 'Thank you for your feedback!',
-    policyTitle: 'Terms & Privacy Policy'
+    policyTitle: 'Terms & Privacy Policy', tapToClose: 'Tap anywhere to close',
+    uploadFail: 'Photo upload failed. Please try again.'
   },
   th: {
     subtitle: 'ตลาดนัดคนกอง', myProfile: 'โปรไฟล์', login: 'เข้าสู่ระบบ',
@@ -121,6 +125,7 @@ const T = {
     engSkillLabel: 'ทักษะภาษาอังกฤษ:',
     experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทค่าตัวต่อวัน (เช่น 1500-2000 หรือ ตามตกลง)', pickProvince: 'จังหวัด:',
     phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
+    description: 'รายละเอียดเพิ่มเติม', descriptionPlaceholder: 'แนะนำตัว / ผลงาน / อุปกรณ์ที่มี (แสดงเฉพาะในหน้าโปรไฟล์)',
     saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
     editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
     consentText: 'ยินยอมให้แสดงโปรไฟล์บนระบบ (ตามกฎหมาย PDPA)',
@@ -136,7 +141,8 @@ const T = {
     feedbackTitle: 'ข้อเสนอแนะ', feedbackDesc: 'แจ้งปัญหาหรือแนะนำติชม',
     feedbackName: 'ชื่อ (ไม่บังคับ)', feedbackContact: 'ช่องทางติดต่อ (ไม่บังคับ)',
     feedbackMsg: 'ข้อความ *', sendFeedback: 'ส่งข้อความ', feedbackSuccess: 'ส่งข้อความเรียบร้อย ขอบคุณครับ',
-    policyTitle: 'เงื่อนไขและนโยบายความเป็นส่วนตัว'
+    policyTitle: 'เงื่อนไขและนโยบายความเป็นส่วนตัว', tapToClose: 'แตะที่ใดก็ได้เพื่อปิด',
+    uploadFail: 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
   }
 };
 
@@ -185,6 +191,35 @@ function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }
   );
 }
 
+// ป๊อปอัปรูปขนาดกลาง กดตรงไหนก็ปิด
+function ImagePreview({ uri, onClose, C, hint }) {
+  const { width } = useWindowDimensions();
+  if (!uri) return null;
+  const size = Math.min(360, width - 48);
+  return (
+    <Pressable
+      onPress={onClose}
+      style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }]}
+    >
+      <View style={{ backgroundColor: C.panel, padding: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8 }}>
+        <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 4 }} resizeMode="cover" />
+      </View>
+      <Text style={{ color: '#ffffff', fontSize: 12, marginTop: 12, letterSpacing: 0.5 }}>{hint}</Text>
+    </Pressable>
+  );
+}
+
+// กล่อง description (แสดงเฉพาะหน้าโปรไฟล์)
+function DescriptionBox({ label, text, C }) {
+  if (!text) return null;
+  return (
+    <View style={{ maxWidth: 460, alignSelf: 'center', width: '100%', marginTop: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.cardBg, padding: 16, borderRadius: 4 }}>
+      <Text style={{ color: C.muted, fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.5 }}>{label}</Text>
+      <Text style={{ color: C.text, fontSize: 13, lineHeight: 20 }}>{text}</Text>
+    </View>
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState('th');
   const [darkMode, setDarkMode] = useState(false);
@@ -209,17 +244,15 @@ export default function App() {
   const L = useLayout();
 
   useEffect(() => {
+    if (Platform.OS === 'web') {
+      document.title = 'Crewbase.th | ตลาดนัดคนกอง';
+    }
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
     loadCrew();
     loadFavorites();
+    return () => sub.subscription.unsubscribe();
   }, []);
-  useEffect(() => {
-  if (Platform.OS === 'web') {
-    document.title = 'Crewbase.th | ตลาดนัดคนกอง';
-  }
-}, []);
-
 
   async function loadCrew() {
     setLoading(true);
@@ -367,7 +400,7 @@ export default function App() {
                       <Text style={{ color: C.text, fontWeight: '600', fontSize: 15 }} numberOfLines={1}>
                         {p.name} {p.english_name ? `(${p.english_name})` : ''}
                       </Text>
-                      <Pressable onPress={(e) => { e.stopPropagation(); toggleFavorite(p.id); }} style={{ paddingLeft: 6 }}>
+                      <Pressable onPress={(e) => { e.stopPropagation?.(); toggleFavorite(p.id); }} style={{ paddingLeft: 6 }}>
                         <Text style={{ fontSize: 18, color: isFav ? '#ffcc00' : C.muted }}>{isFav ? '★' : '☆'}</Text>
                       </Pressable>
                     </View>
@@ -546,7 +579,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
   );
 }
 
-const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', avatar: '' };
+const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', description: '', avatar: '' };
 
 function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const t = T[lang];
@@ -562,8 +595,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [consent, setConsent] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(null);
 
-  const [modalType, setModalType] = useState(null); // 'province' | 'eng'
+  const [modalType, setModalType] = useState(null); // 'provMe' | 'engMe'
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -591,10 +625,14 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         email: data.email || '',
         line_id: data.line_id || '',
         skills: data.skills || '',
+        description: data.description || '',
         avatar: data.avatar || '',
       });
       setHidden(!!data.is_hidden);
       setConsent(true);
+    } else if (!error) {
+      // ยังไม่มีโปรไฟล์ → เข้าโหมดสร้างทันที
+      setIsEditing(true);
     }
     setLoadingProfile(false);
   }
@@ -633,7 +671,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
       return data.publicUrl;
     } catch (e) {
       console.log('Upload image error:', e.message);
-      return uri;
+      // ไม่ส่ง path ในเครื่องกลับไปบันทึกลงฐานข้อมูล
+      throw new Error(`${t.uploadFail}\n${e.message}`);
     }
   }
 
@@ -660,6 +699,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         email: f.email || null,
         line_id: f.line_id || null,
         skills: f.skills || null,
+        description: f.description ? f.description.trim() : null,
         avatar: avatarUrl || null,
         is_hidden: hidden,
         updated_at: new Date().toISOString(),
@@ -726,7 +766,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           </View>
         </View>
         <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
-          {/* Business Card View (Compact & Light Gray Background) */}
           <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
             {/* ลายน้ำสีส้มตรงกลาง */}
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
@@ -749,13 +788,17 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
 
               {/* ฝั่งขวา: รูป ชื่อ ตำแหน่ง */}
               <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-                <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
+                <Pressable onPress={() => { if (f.avatar) setPreview(f.avatar); }}>
+                  <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
+                </Pressable>
                 <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{f.name || '-'}</Text>
                 {!!f.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
                 <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{allPosDisplay || '-'}</Text>
               </View>
             </View>
           </View>
+
+          <DescriptionBox label={t.description} text={f.description} C={C} />
 
           <View style={{ maxWidth: 460, alignSelf: 'center', width: '100%' }}>
             <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 16 }]} onPress={() => setIsEditing(true)}>
@@ -773,6 +816,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
             <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
           </View>
         </ScrollView>
+
+        <ImagePreview uri={preview} onClose={() => setPreview(null)} C={C} hint={t.tapToClose} />
       </SafeAreaView>
     );
   }
@@ -783,7 +828,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <View style={s.headerInner}>
           <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
-          <Pressable onPress={() => setIsEditing(false)}><Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text></Pressable>
+          <Pressable onPress={() => { if (profileId) setIsEditing(false); else onBack(); }}>
+            <Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text>
+          </Pressable>
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
@@ -842,6 +889,19 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.lineId} placeholderTextColor={C.muted} value={f.line_id} onChangeText={up('line_id')} style={inputStyle} />
         <TextInput placeholder={t.skills} placeholderTextColor={C.muted} value={f.skills} onChangeText={up('skills')} style={inputStyle} />
 
+        {/* ช่อง description (แสดงเฉพาะหน้าโปรไฟล์) */}
+        <TextInput
+          placeholder={t.descriptionPlaceholder}
+          placeholderTextColor={C.muted}
+          value={f.description}
+          onChangeText={(v) => up('description')(v.slice(0, DESC_MAX))}
+          multiline
+          numberOfLines={5}
+          maxLength={DESC_MAX}
+          style={[inputStyle, { height: 120, textAlignVertical: 'top', marginBottom: 4 }]}
+        />
+        <Text style={{ color: C.muted, fontSize: 11, textAlign: 'right', marginBottom: 12 }}>{(f.description || '').length}/{DESC_MAX}</Text>
+
         <View style={[s.row, { marginVertical: 12 }]}>
           <Switch value={hidden} onValueChange={setHidden} trackColor={{ false: C.line, true: C.text }} />
           <Text style={{ color: C.muted, flex: 1, marginLeft: 10, fontSize: 12 }}>{t.hideProfile}</Text>
@@ -878,6 +938,7 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
   const p = crew.find(item => item.id === id);
   const t = T[lang];
   const L = useLayout();
+  const [preview, setPreview] = useState(null);
 
   if (!p) return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -907,7 +968,6 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
           </Pressable>
         </View>
 
-        {/* Business Card View (Compact & Light Gray Background) */}
         <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
           {/* ลายน้ำสีส้มตรงกลาง */}
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
@@ -928,7 +988,9 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
             </View>
 
             <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-              <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
+              <Pressable onPress={() => { if (p.avatar) setPreview(p.avatar); }}>
+                <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
+              </Pressable>
               <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
               {!!p.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
               {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
@@ -936,7 +998,11 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
             </View>
           </View>
         </View>
+
+        <DescriptionBox label={t.description} text={p.description} C={C} />
       </ScrollView>
+
+      <ImagePreview uri={preview} onClose={() => setPreview(null)} C={C} hint={t.tapToClose} />
     </SafeAreaView>
   );
 }
