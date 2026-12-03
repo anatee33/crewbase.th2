@@ -1,10 +1,11 @@
 import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useMemo } from 'react';
-import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState, Platform, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState, Platform, useWindowDimensions, Modal } from 'react-native';
+
 
 const SUPABASE_URL = 'https://pyrpezaxrnzktiscivnz.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5cnBlemF4cm56a3Rpc2Npdm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDM2MDYsImV4cCI6MjExMTY3OTYwNn0.Si9uH8WbOlVVogjhJej7rBlM7lwHP57zdy0927xC410';
@@ -193,22 +194,22 @@ function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }
 
 // ป๊อปอัปรูปขนาดกลาง กดตรงไหนก็ปิด
 function ImagePreview({ uri, onClose, C, hint }) {
-  const { width } = useWindowDimensions();
-  if (!uri) return null;
-  const size = Math.min(360, width - 48);
+  const { width, height } = useWindowDimensions();
+  const size = Math.max(200, Math.min(360, width - 64, height - 200));
   return (
-    <Pressable
-      onPress={onClose}
-      style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }]}
-    >
-      <View style={{ backgroundColor: C.panel, padding: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8 }}>
-        <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 4 }} resizeMode="cover" />
-      </View>
-      <Text style={{ color: '#ffffff', fontSize: 12, marginTop: 12, letterSpacing: 0.5 }}>{hint}</Text>
-    </Pressable>
+    <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        onPress={onClose}
+        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 }}
+      >
+        <View style={{ backgroundColor: C.panel, padding: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8 }}>
+          <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 4 }} resizeMode="cover" />
+        </View>
+        <Text style={{ color: '#ffffff', fontSize: 12, marginTop: 12, letterSpacing: 0.5 }}>{hint}</Text>
+      </Pressable>
+    </Modal>
   );
 }
-
 // กล่อง description (แสดงเฉพาะหน้าโปรไฟล์)
 function DescriptionBox({ label, text, C }) {
   if (!text) return null;
