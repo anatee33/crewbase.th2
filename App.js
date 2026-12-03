@@ -214,6 +214,12 @@ export default function App() {
     loadCrew();
     loadFavorites();
   }, []);
+  useEffect(() => {
+  if (Platform.OS === 'web') {
+    document.title = 'Crewbase.th | ตลาดนัดคนกอง';
+  }
+}, []);
+
 
   async function loadCrew() {
     setLoading(true);
