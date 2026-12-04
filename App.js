@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -7,7 +7,7 @@ import * as Linking from 'expo-linking';
 import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, ActivityIndicator, AppState, Platform, useWindowDimensions, Modal } from 'react-native';
+import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, ActivityIndicator, AppState, Platform, useWindowDimensions, Modal, BackHandler, StatusBar as RNStatusBar } from 'react-native';
 
 const SUPABASE_URL = 'https://pyrpezaxrnzktiscivnz.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5cnBlemF4cm56a3Rpc2Npdm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDM2MDYsImV4cCI6MjExMTY3OTYwNn0.Si9uH8WbOlVVogjhJej7rBlM7lwHP57zdy0927xC410';
@@ -84,6 +84,10 @@ const PROVINCES = Object.keys(PROVINCES_MAP);
 const DESC_MAX = 800;
 const AVATAR_MARKER = '/storage/v1/object/public/avatars/';
 
+// Avatar thumbnails are stored at this size (square). Keep in sync with migrate-avatars.mjs.
+const AVATAR_SIZE = 64;
+const AVATAR_QUALITY = 0.7;
+
 const pathFromPublicUrl = (url) => {
   const i = url ? url.indexOf(AVATAR_MARKER) : -1;
   return i >= 0 ? decodeURIComponent(url.slice(i + AVATAR_MARKER.length).split('?')[0]) : null;
@@ -96,13 +100,13 @@ const T = {
     allDepts: 'All Depts', allProvinces: 'All Provinces', allEng: 'All Eng Skills', allPos: 'All Positions', found: 'Found', crewMembers: 'people',
     exp: 'Exp', yrs: 'yrs', rate: 'Rate', province: 'Province', favoritesTab: '★ Favorites',
     selectDept: 'Department:', filterPos: 'Position:', mainPos: 'Position (Select multiple):', noneSelected: 'None',
-    customPosPlaceholder: 'Enter position...', uploadPhoto: 'Upload Photo',
+    customPosPlaceholder: 'Enter custom position...', uploadPhoto: 'Upload Photo',
     namePlaceholder: 'Full name (Thai/Nick) *',
     engNamePlaceholder: 'English Name (e.g. John Doe)',
-    engSkillLabel: 'English Communication Skill:',
+    engSkillLabel: 'English Communication Skill:', engSkillShort: 'English',
     experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (e.g. 1500-2000)', pickProvince: 'Province:',
     phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
-    description: 'About', descriptionPlaceholder: 'About you / work history / links (shown on profile page only)',
+    description: 'About', descriptionPlaceholder: 'About you / work history / portfolio links (https://...) - shown on profile page only',
     saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
     editProfile: 'Edit Profile', cancelEdit: 'Cancel',
     consentText: 'I consent to display my professional profile on crewbase.th (PDPA).',
@@ -114,6 +118,8 @@ const T = {
     authInvalid: 'Please enter valid email & password.',
     checkEmail: 'Please check your email to confirm.',
     alert: 'Notice', nameRequired: 'Please enter your name.', consentRequired: 'Please accept PDPA consent.',
+    messageRequired: 'Please enter a message.', notFound: 'Not found',
+    favSave: 'Save', favSaved: 'Saved',
     saved: 'Saved successfully!', loadFail: 'Load failed', yourProfile: '(Your profile)',
     feedbackTitle: 'Feedback', feedbackDesc: 'Send us your thoughts or bug report.',
     feedbackName: 'Name (Optional)', feedbackContact: 'Contact (Optional)',
@@ -127,13 +133,13 @@ const T = {
     allDepts: 'ทุกแผนก', allProvinces: 'ทุกจังหวัด', allEng: 'ทุกระดับภาษาอังกฤษ', allPos: 'ทุกตำแหน่ง', found: 'พบ', crewMembers: 'คน',
     exp: 'ประสบการณ์', yrs: 'ปี', rate: 'เรทค่าตัว', province: 'จังหวัด', favoritesTab: '★ คนโปรด',
     selectDept: 'เลือกแผนก:', filterPos: 'ตำแหน่ง:', mainPos: 'ตำแหน่ง (เลือกได้มากกว่า 1):', noneSelected: 'ยังไม่เลือก',
-    customPosPlaceholder: 'ระบุตำแหน่ง...', uploadPhoto: 'อัปโหลดรูปภาพ',
+    customPosPlaceholder: 'ระบุตำแหน่งอื่นๆ...', uploadPhoto: 'อัปโหลดรูปภาพ',
     namePlaceholder: 'ชื่อ - นามสกุล (หรือชื่อเล่น) *',
     engNamePlaceholder: 'ชื่อภาษาอังกฤษ (เช่น John Doe) - ไม่บังคับ',
-    engSkillLabel: 'ทักษะภาษาอังกฤษ:',
+    engSkillLabel: 'ทักษะภาษาอังกฤษ:', engSkillShort: 'ภาษาอังกฤษ',
     experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทค่าตัวต่อวัน (เช่น 1500-2000 หรือ ตามตกลง)', pickProvince: 'จังหวัด:',
     phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
-    description: 'รายละเอียดเพิ่มเติม', descriptionPlaceholder: 'แนะนำตัว / ผลงาน / ลิงก์ผลงาน (แสดงเฉพาะในหน้าโปรไฟล์)',
+    description: 'รายละเอียดเพิ่มเติม', descriptionPlaceholder: 'แนะนำตัว / ผลงาน / วางลิงก์ผลงานได้ (https://...) - แสดงเฉพาะในหน้าโปรไฟล์',
     saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
     editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
     consentText: 'ยินยอมให้แสดงโปรไฟล์บนระบบ (ตามกฎหมาย PDPA)',
@@ -145,6 +151,8 @@ const T = {
     authInvalid: 'กรุณากรอกอีเมลและรหัสผ่านให้ถูกต้อง',
     checkEmail: 'กรุณายืนยันตัวตนผ่านอีเมล',
     alert: 'แจ้งเตือน', nameRequired: 'กรุณากรอกชื่อ', consentRequired: 'กรุณายอมรับเงื่อนไข PDPA',
+    messageRequired: 'กรุณากรอกข้อความ', notFound: 'ไม่พบข้อมูล',
+    favSave: 'บันทึก', favSaved: 'บันทึกแล้ว',
     saved: 'บันทึกสำเร็จ', loadFail: 'โหลดไม่สำเร็จ', yourProfile: '(โปรไฟล์ของคุณ)',
     feedbackTitle: 'ข้อเสนอแนะ', feedbackDesc: 'แจ้งปัญหาหรือแนะนำติชม',
     feedbackName: 'ชื่อ (ไม่บังคับ)', feedbackContact: 'ช่องทางติดต่อ (ไม่บังคับ)',
@@ -154,13 +162,55 @@ const T = {
   }
 };
 
+// ---------- helpers ----------
+const KNOWN_POSITIONS = new Set(Object.values(DEPARTMENTS).flatMap((d) => d.list));
+
+// First department that contains the position (used only to pick a starting department when editing).
 const deptKeyOf = (pos) => Object.keys(DEPARTMENTS).find((k) => DEPARTMENTS[k].list.includes(pos)) ?? 'Other';
+
+// A position can belong to several departments (e.g. Location Manager), so filter by membership, not by first match.
+const deptHas = (dept, pos) =>
+  DEPARTMENTS[dept].list.includes(pos) || (dept === 'Other' && !KNOWN_POSITIONS.has(pos));
+
 const fmtMoney = (n, lang) => {
   if (!n) return lang === 'th' ? 'ตามตกลง' : 'Negotiable';
   if (!isNaN(Number(n))) return `${Number(n).toLocaleString('th-TH')} ฿`;
   return n;
 };
 const fmtProvince = (p, lang) => lang === 'en' ? (PROVINCES_MAP[p] || p) : p;
+
+// Alphabetical: Thai names first, then English (A-Z), then anything else.
+// Leading Thai vowels (เ แ โ ไ ใ) are ignored, as in a Thai dictionary.
+const nameSortKey = (name) => (name || '').trim().toLowerCase().replace(/^[\u0E40-\u0E44]+/, '');
+const nameGroup = (key) => (/^[\u0E01-\u0E4F]/.test(key) ? 0 : /^[a-z]/.test(key) ? 1 : 2);
+const compareNames = (a, b) => {
+  const ka = nameSortKey(a);
+  const kb = nameSortKey(b);
+  const ga = nameGroup(ka);
+  const gb = nameGroup(kb);
+  if (ga !== gb) return ga - gb;
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+};
+
+// Link detection for the description box. ASCII-only URL characters, so Thai text right after a link is not swallowed.
+const URL_RE = /((?:https?:\/\/|www\.)[A-Za-z0-9\-._~:\/?#[\]@!$&'()*+,;=%]+)/g;
+
+function trimUrl(raw) {
+  let url = raw;
+  let tail = '';
+  while (url.length) {
+    const ch = url[url.length - 1];
+    const open = (url.match(/\(/g) || []).length;
+    const close = (url.match(/\)/g) || []).length;
+    if (/[.,;:!?'"\]]/.test(ch) || (ch === ')' && close > open)) {
+      tail = ch + tail;
+      url = url.slice(0, -1);
+    } else break;
+  }
+  return [url, tail];
+}
+
+const openLink = (href) => Linking.openURL(href).catch(() => showAlert('Link', href));
 
 const MINIMAL_THEMES = {
   light: { bg: '#ffffff', panel: '#ffffff', cardBg: '#f4f4f4', line: '#111111', text: '#111111', muted: '#666666', accent: '#111111', primary: '#111111', danger: '#ff3b30', isDark: false },
@@ -175,6 +225,7 @@ function useLayout() {
   return { gutter };
 }
 
+// ---------- shared components ----------
 function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }) {
   if (!visible) return null;
   return (
@@ -199,9 +250,10 @@ function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }
   );
 }
 
+// The stored photo is only AVATAR_SIZE px, so the preview is capped at 2x that to avoid a badly blurred enlargement.
 function ImagePreview({ uri, onClose, C, hint }) {
   const { width, height } = useWindowDimensions();
-  const size = Math.max(200, Math.min(300, width - 64, height - 200));
+  const size = Math.max(AVATAR_SIZE, Math.min(AVATAR_SIZE * 2, width - 64, height - 200));
   return (
     <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
@@ -216,21 +268,22 @@ function ImagePreview({ uri, onClose, C, hint }) {
 
 function DescriptionBox({ label, text, C }) {
   if (!text) return null;
-  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  const parts = text.split(URL_RE); // odd indexes are the matched links
   return (
     <View style={{ maxWidth: 460, alignSelf: 'center', width: '100%', marginTop: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.cardBg, padding: 16, borderRadius: 4 }}>
       <Text style={{ color: C.muted, fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.5 }}>{label}</Text>
       <Text style={{ color: C.text, fontSize: 13, lineHeight: 20 }}>
         {parts.map((part, i) => {
-          const isUrl = /^https?:\/\//.test(part);
-          if (isUrl) {
-            return (
-              <Text key={i} style={{ color: '#ff7a00', textDecorationLine: 'underline' }} onPress={() => Linking.openURL(part)}>
-                {part}
-              </Text>
-            );
-          }
-          return part;
+          if (i % 2 === 0) return part;
+          const [url, tail] = trimUrl(part);
+          if (!/[A-Za-z0-9]/.test(url.replace(/^(https?:\/\/|www\.)/i, ''))) return part;
+          const href = /^www\./i.test(url) ? `https://${url}` : url;
+          return (
+            <React.Fragment key={i}>
+              <Text style={{ color: '#ff7a00', textDecorationLine: 'underline' }} onPress={() => openLink(href)}>{url}</Text>
+              {tail}
+            </React.Fragment>
+          );
         })}
       </Text>
     </View>
@@ -247,6 +300,60 @@ function Avatar({ uri, name, size, C, placeholder }) {
   );
 }
 
+// Used by both the detail screen and the "my profile" screen.
+function ProfileCard({ p, lang, C, isMine, onAvatarPress }) {
+  const t = T[lang];
+  const line = (label, value) => (
+    <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{label}: <Text style={{ color: C.text }}>{value}</Text></Text>
+  );
+  return (
+    <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
+      <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
+        <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
+        <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
+      </View>
+      <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
+        <View style={{ flex: 1, paddingRight: 10 }}>
+          {line(t.exp, `${p.experience || 0} ${t.yrs}`)}
+          {line(t.rate, fmtMoney(p.rate, lang))}
+          {!!p.province && line(t.province, fmtProvince(p.province, lang))}
+          {!!p.phone && line(t.phoneOpt, p.phone)}
+          {!!p.email && line(t.email, p.email)}
+          {!!p.line_id && line(t.lineId, p.line_id)}
+          {!!p.english_skill && p.english_skill !== 'None' && line(t.engSkillShort, p.english_skill)}
+          {!!p.skills && line(t.skills, p.skills)}
+        </View>
+        <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
+          <Pressable onPress={onAvatarPress}>
+            <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
+          </Pressable>
+          <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{p.name || '-'}{p.nickname ? ` (${p.nickname})` : ''}</Text>
+          {!!p.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
+          {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
+          <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{p.positionsText || '-'}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function MinimalChip({ label, active, onPress, C }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line }, active && { backgroundColor: C.text }]}>
+      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function DropdownBtn({ label, onPress, C, active }) {
+  return (
+    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line, flexDirection: 'row', alignItems: 'center' }, active && { backgroundColor: C.text }]}>
+      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label} ▾</Text>
+    </Pressable>
+  );
+}
+
+// ---------- App ----------
 export default function App() {
   const [lang, setLang] = useState('th');
   const [darkMode, setDarkMode] = useState(false);
@@ -269,6 +376,9 @@ export default function App() {
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
   const L = useLayout();
 
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
   useEffect(() => {
     if (Platform.OS === 'web') document.title = 'Crewbase.th | ตลาดนัดคนกอง';
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -278,17 +388,56 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // Android hardware back button / browser back button: go to the home screen instead of leaving the app.
+  useEffect(() => {
+    const back = () => {
+      const cur = screenRef.current;
+      if (cur === 'home') return false;
+      setScreen('home');
+      if (cur === 'me') loadCrew();
+      return true;
+    };
+    if (Platform.OS === 'android') {
+      const sub = BackHandler.addEventListener('hardwareBackPress', back);
+      return () => sub.remove();
+    }
+    if (Platform.OS === 'web') {
+      const onPop = () => { back(); };
+      window.addEventListener('popstate', onPop);
+      return () => window.removeEventListener('popstate', onPop);
+    }
+  }, []);
+
+  const go = (name) => {
+    if (Platform.OS === 'web' && name !== 'home') window.history.pushState({ screen: name }, '');
+    setScreen(name);
+  };
+
+  // Loads every visible profile. Supabase returns at most 1000 rows per request, so page through.
   async function loadCrew() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('crew_profiles')
-        .select('*')
-        .eq('is_hidden', false);
-      if (error) showAlert(t.loadFail, `${error.code || ''}\n${error.message}`);
-      if (data) {
-        const sorted = [...data].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
-        setCrew(sorted);
+      const PAGE = 500;
+      let all = [];
+      let failed = false;
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from('crew_profiles')
+          .select('*')
+          .eq('is_hidden', false)
+          .order('id')
+          .range(from, from + PAGE - 1);
+        if (error) {
+          showAlert(t.loadFail, `${error.code || ''}\n${error.message}`);
+          failed = true;
+          break;
+        }
+        all = all.concat(data || []);
+        if (!data || data.length < PAGE) break;
+      }
+      if (!failed) {
+        all.sort((a, b) => compareNames(a.name, b.name) || String(a.id).localeCompare(String(b.id)));
+        setCrew(all);
       }
     } catch (e) {
       showAlert('Exception Error', e.message);
@@ -316,7 +465,7 @@ export default function App() {
     return crew.filter((p) => {
       if (showOnlyFavs && !favorites.includes(p.id)) return false;
       const positions = [p.position, ...(p.other_positions ?? [])].filter(Boolean);
-      if (dept && !positions.some((x) => deptKeyOf(x) === dept)) return false;
+      if (dept && !positions.some((x) => deptHas(dept, x))) return false;
       if (pos && !positions.includes(pos)) return false;
       if (provFilter && p.province !== provFilter) return false;
       if (engFilter && p.english_skill !== engFilter) return false;
@@ -352,7 +501,7 @@ export default function App() {
             <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase' }}>{t.subtitle}</Text>
           </View>
           <View style={s.row}>
-            <Pressable onPress={() => setScreen('feedback')} style={[s.iconBtn, { borderColor: C.line, marginRight: 4 }]}>
+            <Pressable onPress={() => go('feedback')} style={[s.iconBtn, { borderColor: C.line, marginRight: 4 }]}>
               <Text style={{ color: C.text }}>💬</Text>
             </Pressable>
             <Pressable onPress={() => setDarkMode(!darkMode)} style={[s.iconBtn, { borderColor: C.line }]}>
@@ -361,7 +510,7 @@ export default function App() {
             <Pressable onPress={() => setLang(lang === 'th' ? 'en' : 'th')} style={[s.iconBtn, { borderColor: C.line, marginLeft: 4 }]}>
               <Text style={{ color: C.text, fontWeight: '700', fontSize: 11 }}>{lang === 'th' ? 'EN' : 'TH'}</Text>
             </Pressable>
-            <Pressable onPress={() => setScreen(session ? 'me' : 'auth')} style={[s.profileBtn, { backgroundColor: C.text, marginLeft: 8 }]}>
+            <Pressable onPress={() => go(session ? 'me' : 'auth')} style={[s.profileBtn, { backgroundColor: C.text, marginLeft: 8 }]}>
               <Text style={{ color: C.bg, fontWeight: '600', fontSize: 12 }}>{session ? t.myProfile : t.login}</Text>
             </Pressable>
           </View>
@@ -410,7 +559,7 @@ export default function App() {
           const isFav = favorites.includes(p.id);
           const allPositions = [p.position, ...(p.other_positions || [])].filter(Boolean).join(', ');
           return (
-            <Pressable style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg }]} onPress={() => { setSelectedId(p.id); setScreen('detail'); }}>
+            <Pressable style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg }]} onPress={() => { setSelectedId(p.id); go('detail'); }}>
               <View style={[s.row, { alignItems: 'flex-start' }]}>
                 <Avatar uri={p.avatar} name={p.name} size={44} C={C} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
@@ -437,14 +586,6 @@ export default function App() {
       <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
-  );
-}
-
-function DropdownBtn({ label, onPress, C, active }) {
-  return (
-    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line, flexDirection: 'row', alignItems: 'center' }, active && { backgroundColor: C.text }]}>
-      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label} ▾</Text>
-    </Pressable>
   );
 }
 
@@ -482,7 +623,7 @@ function FeedbackScreen({ lang, C, session, onBack }) {
   const [sending, setSending] = useState(false);
 
   async function send() {
-    if (!message.trim()) { showAlert(t.alert, 'กรุณากรอกข้อความ'); return; }
+    if (!message.trim()) { showAlert(t.alert, t.messageRequired); return; }
     setSending(true);
     try {
       const { error } = await supabase.from('feedback').insert([{
@@ -593,9 +734,10 @@ function MeScreen({ lang, C, session, onBack }) {
   const [profileId, setProfileId] = useState(null);
   const [f, setF] = useState(EMPTY_FORM);
   const [savedAvatar, setSavedAvatar] = useState('');
+  const [avatarDims, setAvatarDims] = useState(null);
   const [dept, setDept] = useState('Direction');
-  const [selectedPositions, setSelectedPositions] = useState([]);
-  const [customPos, setCustomPos] = useState('');
+  const [selectedPositions, setSelectedPositions] = useState([]); // positions from the standard lists
+  const [customPos, setCustomPos] = useState(''); // free-text position (Other department)
   const [consent, setConsent] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -613,11 +755,12 @@ function MeScreen({ lang, C, session, onBack }) {
     if (error) showAlert(t.loadFail, error.message);
     if (data) {
       const allPos = [data.position, ...(data.other_positions || [])].filter(Boolean);
-      const d = allPos.length ? deptKeyOf(allPos[0]) : 'Direction';
+      const known = allPos.filter((x) => KNOWN_POSITIONS.has(x) && x !== 'Other Position');
+      const custom = allPos.find((x) => !KNOWN_POSITIONS.has(x) || x === 'Other Position') || '';
       setProfileId(data.id);
-      setDept(d);
-      setSelectedPositions(allPos);
-      setCustomPos(d === 'Other' ? (allPos[0] || '') : '');
+      setDept(allPos.length ? deptKeyOf(allPos[0]) : 'Direction');
+      setSelectedPositions(known);
+      setCustomPos(custom);
       setF({
         name: data.name || '',
         english_name: data.english_name || '',
@@ -633,6 +776,7 @@ function MeScreen({ lang, C, session, onBack }) {
         avatar: data.avatar || '',
       });
       setSavedAvatar(data.avatar || '');
+      setAvatarDims(null);
       setHidden(!!data.is_hidden);
       setConsent(true);
     } else if (!error) {
@@ -650,21 +794,37 @@ function MeScreen({ lang, C, session, onBack }) {
         aspect: [1, 1],
         quality: 0.8,
       });
-      if (!result.canceled) up('avatar')(result.assets[0].uri);
+      if (!result.canceled) {
+        const a = result.assets[0];
+        up('avatar')(a.uri);
+        setAvatarDims(a.width && a.height ? { w: a.width, h: a.height } : null);
+      }
     } catch (e) {
       showAlert('Error', e.message);
     }
   }
 
-  async function uploadImageIfNeeded(uri) {
-    if (!uri || uri.startsWith('http')) return uri;
+  // Center-crop to a square (if needed) and shrink to AVATAR_SIZE x AVATAR_SIZE JPEG.
+  async function makeThumb(uri, dims) {
+    const actions = [];
+    if (dims) {
+      if (dims.w !== dims.h) {
+        const side = Math.min(dims.w, dims.h);
+        actions.push({ crop: { originX: Math.floor((dims.w - side) / 2), originY: Math.floor((dims.h - side) / 2), width: side, height: side } });
+      }
+      actions.push({ resize: { width: AVATAR_SIZE, height: AVATAR_SIZE } });
+    } else {
+      actions.push({ resize: { width: AVATAR_SIZE } });
+    }
+    return ImageManipulator.manipulateAsync(uri, actions, { compress: AVATAR_QUALITY, format: ImageManipulator.SaveFormat.JPEG });
+  }
+
+  // Returns { url, path }. path is only set when a new file was uploaded.
+  async function uploadAvatar(uri, dims) {
+    if (!uri || uri.startsWith('http')) return { url: uri, path: null };
     try {
-      const resized = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 130 } }],
-        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
-      );
-      const arrayBuffer = await fetch(resized.uri).then((r) => r.arrayBuffer());
+      const thumb = await makeThumb(uri, dims);
+      const arrayBuffer = await fetch(thumb.uri).then((r) => r.arrayBuffer());
       const fileName = `${userId}/${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, arrayBuffer, {
@@ -675,7 +835,7 @@ function MeScreen({ lang, C, session, onBack }) {
       if (uploadError) throw uploadError;
 
       const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
-      return data.publicUrl;
+      return { url: data.publicUrl, path: fileName };
     } catch (e) {
       throw new Error(`${t.uploadFail}\n${e.message}`);
     }
@@ -686,9 +846,14 @@ function MeScreen({ lang, C, session, onBack }) {
     if (!consent) { showAlert(t.alert, t.consentRequired); return; }
 
     setSaving(true);
+    let uploadedPath = null;
+    let committed = false;
     try {
-      const avatarUrl = await uploadImageIfNeeded(f.avatar);
-      const finalPositions = dept === 'Other' ? (customPos.trim() ? [customPos.trim()] : []) : selectedPositions;
+      const uploaded = await uploadAvatar(f.avatar, avatarDims);
+      const avatarUrl = uploaded.url;
+      uploadedPath = uploaded.path;
+
+      const finalPositions = [...new Set([...selectedPositions, customPos.trim()].filter(Boolean))];
 
       const payload = {
         user_id: userId,
@@ -715,10 +880,11 @@ function MeScreen({ lang, C, session, onBack }) {
         : await supabase.from('crew_profiles').insert([payload]);
 
       if (error) { showAlert('Supabase Error', `${error.code || ''}\n${error.message}`); return; }
+      committed = true;
 
       if (savedAvatar && savedAvatar !== avatarUrl) {
         const oldPath = pathFromPublicUrl(savedAvatar);
-        if (oldPath) await supabase.storage.from('avatars').remove([oldPath]);
+        if (oldPath) await supabase.storage.from('avatars').remove([oldPath]).catch(() => {});
       }
 
       setIsEditing(false);
@@ -726,6 +892,10 @@ function MeScreen({ lang, C, session, onBack }) {
     } catch (e) {
       showAlert('Exception Error', e.message);
     } finally {
+      // The DB save failed after the photo was uploaded: don't leave an orphan file behind.
+      if (uploadedPath && !committed) {
+        await supabase.storage.from('avatars').remove([uploadedPath]).catch(() => {});
+      }
       setSaving(false);
     }
   }
@@ -738,7 +908,7 @@ function MeScreen({ lang, C, session, onBack }) {
           const { error } = await supabase.from('crew_profiles').delete().eq('id', profileId);
           if (error) { showAlert('Supabase Error', error.message); return; }
           const oldPath = pathFromPublicUrl(savedAvatar);
-          if (oldPath) await supabase.storage.from('avatars').remove([oldPath]);
+          if (oldPath) await supabase.storage.from('avatars').remove([oldPath]).catch(() => {});
           onBack();
         }
       },
@@ -748,6 +918,15 @@ function MeScreen({ lang, C, session, onBack }) {
   async function logout() {
     await supabase.auth.signOut();
     onBack();
+  }
+
+  function cancelEdit() {
+    if (profileId) {
+      setIsEditing(false);
+      loadMine(); // discard unsaved changes (including a newly picked photo)
+    } else {
+      onBack();
+    }
   }
 
   const inputStyle = [s.input, { borderColor: C.line, color: C.text, marginBottom: 12 }];
@@ -762,7 +941,7 @@ function MeScreen({ lang, C, session, onBack }) {
 
   const provinceListMe = PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }));
   const engListMe = ENGLISH_LEVELS;
-  const allPosDisplay = selectedPositions.join(', ');
+  const allPosDisplay = [...selectedPositions, customPos.trim()].filter(Boolean).join(', ');
 
   if (!isEditing) {
     return (
@@ -774,32 +953,12 @@ function MeScreen({ lang, C, session, onBack }) {
           </View>
         </View>
         <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
-          <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
-              <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
-            </View>
-            <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
-              <View style={{ flex: 1, paddingRight: 10 }}>
-                <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{f.experience || 0} {t.yrs}</Text></Text>
-                <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(f.rate, lang)}</Text></Text>
-                {!!f.province && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(f.province, lang)}</Text></Text>}
-                {!!f.phone && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{f.phone}</Text></Text>}
-                {!!f.email && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Email: <Text style={{ color: C.text }}>{f.email}</Text></Text>}
-                {!!f.line_id && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.lineId}: <Text style={{ color: C.text }}>{f.line_id}</Text></Text>}
-                {!!f.english_skill && f.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{f.english_skill}</Text></Text>}
-                {!!f.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{f.skills}</Text></Text>}
-              </View>
-              <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-                <Pressable onPress={() => { if (f.avatar) setPreview(f.avatar); }}>
-                  <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
-                </Pressable>
-                <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{f.name || '-'}</Text>
-                {!!f.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{f.english_name}</Text>}
-                <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{allPosDisplay || '-'}</Text>
-              </View>
-            </View>
-          </View>
+          <ProfileCard
+            p={{ ...f, positionsText: allPosDisplay }}
+            lang={lang}
+            C={C}
+            onAvatarPress={() => { if (f.avatar) setPreview(f.avatar); }}
+          />
 
           <DescriptionBox label={t.description} text={f.description} C={C} />
 
@@ -830,14 +989,14 @@ function MeScreen({ lang, C, session, onBack }) {
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
         <View style={s.headerInner}>
           <Text style={[s.h1, { color: C.text, flex: 1 }]} numberOfLines={1}>{t.editProfile}</Text>
-          <Pressable onPress={() => { if (profileId) setIsEditing(false); else onBack(); }}>
+          <Pressable onPress={cancelEdit}>
             <Text style={{ color: C.muted, fontWeight: '600' }}>{t.cancelEdit}</Text>
           </Pressable>
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
         <Pressable onPress={pickImage}>
-          <Avatar uri={f.avatar} name={f.name} size={80} C={C} placeholder="+" />
+          <Avatar uri={f.avatar} name={f.name} size={AVATAR_SIZE} C={C} placeholder="+" />
         </Pressable>
         <Pressable onPress={pickImage} style={[s.uploadBtn, { borderColor: C.line, alignSelf: 'center', marginBottom: 16 }]}>
           <Text style={{ color: C.text, fontSize: 11, letterSpacing: 0.5 }}>{t.uploadPhoto}</Text>
@@ -859,7 +1018,7 @@ function MeScreen({ lang, C, session, onBack }) {
         </View>
 
         <Text style={{ color: C.muted, fontSize: 12, marginBottom: 6, letterSpacing: 0.5 }}>
-          {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{dept === 'Other' ? (customPos || t.noneSelected) : (selectedPositions.length ? selectedPositions.join(', ') : t.noneSelected)}</Text>
+          {t.mainPos} <Text style={{ color: C.text, fontWeight: '600' }}>{allPosDisplay || t.noneSelected}</Text>
         </Text>
 
         {dept === 'Other' ? (
@@ -899,6 +1058,7 @@ function MeScreen({ lang, C, session, onBack }) {
           multiline
           numberOfLines={5}
           maxLength={DESC_MAX}
+          autoCapitalize="none"
           style={[inputStyle, { height: 120, textAlignVertical: 'top', marginBottom: 4 }]}
         />
         <Text style={{ color: C.muted, fontSize: 11, textAlign: 'right', marginBottom: 12 }}>{(f.description || '').length}/{DESC_MAX}</Text>
@@ -947,7 +1107,7 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
   if (!p) return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <Pressable onPress={onBack} style={{ paddingVertical: 16, paddingHorizontal: L.gutter }}><Text style={{ color: C.text, fontWeight: '600' }}>{t.backHome}</Text></Pressable>
-      <Text style={{ color: C.muted, textAlign: 'center', marginTop: 50 }}>Not found</Text>
+      <Text style={{ color: C.muted, textAlign: 'center', marginTop: 50 }}>{t.notFound}</Text>
     </SafeAreaView>
   );
 
@@ -968,37 +1128,17 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => toggleFavorite(p.id)} style={[s.row, { borderWidth: 1, borderColor: C.line, paddingHorizontal: 10, paddingVertical: 4 }]}>
             <Text style={{ fontSize: 14, marginRight: 4, color: isFav ? '#ffcc00' : C.text }}>{isFav ? '★' : '☆'}</Text>
-            <Text style={{ color: C.text, fontWeight: '500', fontSize: 12 }}>{isFav ? 'Saved' : 'Save'}</Text>
+            <Text style={{ color: C.text, fontWeight: '500', fontSize: 12 }}>{isFav ? t.favSaved : t.favSave}</Text>
           </Pressable>
         </View>
 
-        <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
-          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
-            <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
-            <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
-          </View>
-          <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{p.experience || 0} {t.yrs}</Text></Text>
-              <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(p.rate, lang)}</Text></Text>
-              {!!p.province && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.province}: <Text style={{ color: C.text }}>{fmtProvince(p.province, lang)}</Text></Text>}
-              {!!p.phone && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.phoneOpt}: <Text style={{ color: C.text }}>{p.phone}</Text></Text>}
-              {!!p.email && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Email: <Text style={{ color: C.text }}>{p.email}</Text></Text>}
-              {!!p.line_id && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.lineId}: <Text style={{ color: C.text }}>{p.line_id}</Text></Text>}
-              {!!p.english_skill && p.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{p.english_skill}</Text></Text>}
-              {!!p.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{p.skills}</Text></Text>}
-            </View>
-            <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
-              <Pressable onPress={() => { if (p.avatar) setPreview(p.avatar); }}>
-                <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
-              </Pressable>
-              <Text style={[s.h1, { color: C.text, textAlign: 'center', marginTop: 6, fontSize: 14 }]}>{p.name}{p.nickname ? ` (${p.nickname})` : ''}</Text>
-              {!!p.english_name && <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500' }}>{p.english_name}</Text>}
-              {isMine && <Text style={{ color: C.muted, textAlign: 'center', fontSize: 10, letterSpacing: 0.3, marginBottom: 2 }}>{t.yourProfile}</Text>}
-              <Text style={{ color: C.muted, fontSize: 10, textAlign: 'center', fontWeight: '500', marginTop: 2 }} numberOfLines={2}>{allPosDisplay || '-'}</Text>
-            </View>
-          </View>
-        </View>
+        <ProfileCard
+          p={{ ...p, positionsText: allPosDisplay }}
+          lang={lang}
+          C={C}
+          isMine={isMine}
+          onAvatarPress={() => { if (p.avatar) setPreview(p.avatar); }}
+        />
 
         <DescriptionBox label={t.description} text={p.description} C={C} />
       </ScrollView>
@@ -1008,16 +1148,9 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
   );
 }
 
-function MinimalChip({ label, active, onPress, C }) {
-  return (
-    <Pressable onPress={onPress} style={[s.chip, { borderColor: C.line }, active && { backgroundColor: C.text }]}>
-      <Text style={[s.chipText, { color: C.text }, active && { color: C.bg }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const s = StyleSheet.create({
-  container: { flex: 1 },
+  // Android: react-native's SafeAreaView adds no top inset, so pad for the status bar manually.
+  container: { flex: 1, paddingTop: Platform.OS === 'android' ? (RNStatusBar.currentHeight || 0) : 0 },
   header: { borderBottomWidth: 1 },
   headerInner: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, maxWidth: MAX_W, alignSelf: 'center', width: '100%' },
   h1: { fontSize: 16, fontWeight: '700', letterSpacing: 1 },
