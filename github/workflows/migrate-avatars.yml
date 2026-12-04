@@ -1,0 +1,41 @@
+# One-time job: shrink existing avatars to 64x64. Run it by hand from the repo's Actions tab.
+# Save this file in your repo as: .github/workflows/migrate-avatars.yml
+# Also add migrate-avatars.mjs to the repo root (same folder as App.js).
+# Needs a repository secret named SUPABASE_SERVICE_ROLE_KEY (Settings > Secrets and variables > Actions).
+
+name: Migrate avatars (one-time)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run only (change nothing)'
+        type: boolean
+        default: true
+      delete_old:
+        description: 'Delete the old full-size files after migrating'
+        type: boolean
+        default: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install tools in a temp folder and run
+        env:
+          SUPABASE_URL: https://pyrpezaxrnzktiscivnz.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FLAGS: ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.delete_old && '--delete-old' || '' }}
+        run: |
+          mkdir -p /tmp/m
+          cp migrate-avatars.mjs /tmp/m/
+          cd /tmp/m
+          npm init -y > /dev/null
+          npm i @supabase/supabase-js sharp
+          node migrate-avatars.mjs $FLAGS
