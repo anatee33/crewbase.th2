@@ -1,4 +1,4 @@
-\import 'react-native-url-polyfill/auto';
+import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
