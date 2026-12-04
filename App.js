@@ -2,13 +2,15 @@ import 'react-native-url-polyfill/auto';
 import React, { useState, useEffect, useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
+import * as Linking from 'expo-linking';
+import { Image as ExpoImage } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
-import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, Image, ActivityIndicator, AppState, Platform, useWindowDimensions, Modal } from 'react-native';
-
+import { StyleSheet, Text, View, TextInput, Pressable, ScrollView, FlatList, RefreshControl, Switch, Alert, SafeAreaView, ActivityIndicator, AppState, Platform, useWindowDimensions, Modal } from 'react-native';
 
 const SUPABASE_URL = 'https://pyrpezaxrnzktiscivnz.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB5cnBlemF4cm56a3Rpc2Npdm56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMDM2MDYsImV4cCI6MjExMTY3OTYwNn0.Si9uH8WbOlVVogjhJej7rBlM7lwHP57zdy0927xC410';
+const SUPABASE_ANON_KEY = '************************************.*******************************************************************************************************************************.*******************************************';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
@@ -79,8 +81,13 @@ const PROVINCES_MAP = {
 };
 
 const PROVINCES = Object.keys(PROVINCES_MAP);
+const DESC_MAX = 800;
+const AVATAR_MARKER = '/storage/v1/object/public/avatars/';
 
-const DESC_MAX = 500;
+const pathFromPublicUrl = (url) => {
+  const i = url ? url.indexOf(AVATAR_MARKER) : -1;
+  return i >= 0 ? decodeURIComponent(url.slice(i + AVATAR_MARKER.length).split('?')[0]) : null;
+};
 
 const T = {
   en: {
@@ -95,7 +102,7 @@ const T = {
     engSkillLabel: 'English Communication Skill:',
     experienceYears: 'Experience (Years)', dailyRate: 'Daily Rate (e.g. 1500-2000)', pickProvince: 'Province:',
     phoneOpt: 'Phone', emailOpt: 'Email - Optional', lineId: 'Line ID', skills: 'Skills',
-    description: 'About', descriptionPlaceholder: 'About you / work history / equipment (shown on profile page only)',
+    description: 'About', descriptionPlaceholder: 'About you / work history / links (shown on profile page only)',
     saveProfile: 'Save', updateProfile: 'Update', saving: 'Saving...', backHome: '← Back',
     editProfile: 'Edit Profile', cancelEdit: 'Cancel',
     consentText: 'I consent to display my professional profile on crewbase.th (PDPA).',
@@ -126,7 +133,7 @@ const T = {
     engSkillLabel: 'ทักษะภาษาอังกฤษ:',
     experienceYears: 'ประสบการณ์ (ปี)', dailyRate: 'เรทค่าตัวต่อวัน (เช่น 1500-2000 หรือ ตามตกลง)', pickProvince: 'จังหวัด:',
     phoneOpt: 'เบอร์โทร', emailOpt: 'อีเมล - ไม่บังคับ', lineId: 'Line ID', skills: 'ทักษะ',
-    description: 'รายละเอียดเพิ่มเติม', descriptionPlaceholder: 'แนะนำตัว / ผลงาน / อุปกรณ์ที่มี (แสดงเฉพาะในหน้าโปรไฟล์)',
+    description: 'รายละเอียดเพิ่มเติม', descriptionPlaceholder: 'แนะนำตัว / ผลงาน / ลิงก์ผลงาน (แสดงเฉพาะในหน้าโปรไฟล์)',
     saveProfile: 'บันทึก', updateProfile: 'อัปเดต', saving: 'กำลังบันทึก...', backHome: '← กลับ',
     editProfile: 'แก้ไขโปรไฟล์', cancelEdit: 'ยกเลิก',
     consentText: 'ยินยอมให้แสดงโปรไฟล์บนระบบ (ตามกฎหมาย PDPA)',
@@ -192,31 +199,50 @@ function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }
   );
 }
 
-// ป๊อปอัปรูปขนาดกลาง กดตรงไหนก็ปิด
 function ImagePreview({ uri, onClose, C, hint }) {
   const { width, height } = useWindowDimensions();
-  const size = Math.max(200, Math.min(360, width - 64, height - 200));
+  const size = Math.max(200, Math.min(300, width - 64, height - 200));
   return (
     <Modal visible={!!uri} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
-        onPress={onClose}
-        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 }}
-      >
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
         <View style={{ backgroundColor: C.panel, padding: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8 }}>
-          <Image source={{ uri }} style={{ width: size, height: size, borderRadius: 4 }} resizeMode="cover" />
+          <ExpoImage source={{ uri }} style={{ width: size, height: size, borderRadius: 4 }} contentFit="cover" cachePolicy="memory-disk" />
         </View>
         <Text style={{ color: '#ffffff', fontSize: 12, marginTop: 12, letterSpacing: 0.5 }}>{hint}</Text>
       </Pressable>
     </Modal>
   );
 }
-// กล่อง description (แสดงเฉพาะหน้าโปรไฟล์)
+
 function DescriptionBox({ label, text, C }) {
   if (!text) return null;
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
   return (
     <View style={{ maxWidth: 460, alignSelf: 'center', width: '100%', marginTop: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.cardBg, padding: 16, borderRadius: 4 }}>
       <Text style={{ color: C.muted, fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.5 }}>{label}</Text>
-      <Text style={{ color: C.text, fontSize: 13, lineHeight: 20 }}>{text}</Text>
+      <Text style={{ color: C.text, fontSize: 13, lineHeight: 20 }}>
+        {parts.map((part, i) => {
+          const isUrl = /^https?:\/\//.test(part);
+          if (isUrl) {
+            return (
+              <Text key={i} style={{ color: '#ff7a00', textDecorationLine: 'underline' }} onPress={() => Linking.openURL(part)}>
+                {part}
+              </Text>
+            );
+          }
+          return part;
+        })}
+      </Text>
+    </View>
+  );
+}
+
+function Avatar({ uri, name, size, C, placeholder }) {
+  const style = { width: size, height: size, borderRadius: size / 2, alignSelf: 'center', borderWidth: 1, borderColor: C.line };
+  if (uri) return <ExpoImage source={{ uri }} style={style} contentFit="cover" cachePolicy="memory-disk" recyclingKey={uri} transition={150} />;
+  return (
+    <View style={[style, { backgroundColor: C.panel, justifyContent: 'center', alignItems: 'center' }]}>
+      <Text style={{ color: C.text, fontWeight: '600', fontSize: size / 3 }}>{placeholder || (name ? name[0] : '?')}</Text>
     </View>
   );
 }
@@ -237,17 +263,14 @@ export default function App() {
   const [pos, setPos] = useState('');
   const [provFilter, setProvFilter] = useState('');
   const [engFilter, setEngFilter] = useState('');
-
-  const [modalType, setModalType] = useState(null); // 'province' | 'eng'
+  const [modalType, setModalType] = useState(null);
 
   const t = T[lang];
   const C = darkMode ? MINIMAL_THEMES.dark : MINIMAL_THEMES.light;
   const L = useLayout();
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
-      document.title = 'Crewbase.th | ตลาดนัดคนกอง';
-    }
+    if (Platform.OS === 'web') document.title = 'Crewbase.th | ตลาดนัดคนกอง';
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => setSession(newSession));
     loadCrew();
@@ -264,8 +287,8 @@ export default function App() {
         .eq('is_hidden', false);
       if (error) showAlert(t.loadFail, `${error.code || ''}\n${error.message}`);
       if (data) {
-        const shuffled = [...data].sort(() => Math.random() - 0.5);
-        setCrew(shuffled);
+        const sorted = [...data].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th'));
+        setCrew(sorted);
       }
     } catch (e) {
       showAlert('Exception Error', e.message);
@@ -280,17 +303,12 @@ export default function App() {
     } catch (e) {}
   }
 
-  async function toggleFavorite(id) {
-    try {
-      let updated;
-      if (favorites.includes(id)) {
-        updated = favorites.filter(favId => favId !== id);
-      } else {
-        updated = [...favorites, id];
-      }
-      setFavorites(updated);
-      await AsyncStorage.setItem('crew_favorites', JSON.stringify(updated));
-    } catch (e) {}
+  function toggleFavorite(id) {
+    setFavorites((prev) => {
+      const updated = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id];
+      AsyncStorage.setItem('crew_favorites', JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
   }
 
   const list = useMemo(() => {
@@ -310,11 +328,11 @@ export default function App() {
     });
   }, [crew, favorites, showOnlyFavs, q, dept, pos, provFilter, engFilter]);
 
-  const goHome = () => { setScreen('home'); loadCrew(); };
+  const goHome = () => setScreen('home');
+  const goHomeAndRefresh = () => { setScreen('home'); loadCrew(); };
 
-  if (screen === 'auth') return <AuthScreen lang={lang} C={C} onBack={goHome} onDone={() => setScreen('me')} />;
-  if (screen === 'me' && session) return <MeScreen lang={lang} C={C} session={session} onBack={goHome} goToPolicy={() => setScreen('policy')} />;
-  if (screen === 'policy') return <PolicyScreen lang={lang} C={C} onBack={() => setScreen('me')} />;
+  if (screen === 'auth') return <AuthScreen lang={lang} C={C} onBack={goHome} onDone={goHomeAndRefresh} />;
+  if (screen === 'me' && session) return <MeScreen lang={lang} C={C} session={session} onBack={goHomeAndRefresh} />;
   if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
   if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
 
@@ -446,15 +464,9 @@ function PolicyScreen({ lang, C, onBack }) {
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
           แอปพลิเคชัน Crewbase.th เป็นเพียงสื่อกลางในการเชื่อมโยงข้อมูลระหว่างผู้หางานในวงการบันเทิงและผู้ว่าจ้าง ทางแพลตฟอร์มไม่มีส่วนเกี่ยวข้องกับการตกลงค่าจ้าง สัญญาจ้าง หรือข้อพิพาทใดๆ ที่เกิดขึ้นระหว่างผู้ใช้งานทั้งสองฝ่าย ผู้ใช้งานต้องใช้วิจารณญาณและตรวจสอบความถูกต้องด้วยตนเอง
         </Text>
-
         <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>2. นโยบายความเป็นส่วนตัว (Privacy Policy & PDPA)</Text>
         <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
           เรามีความเคารพและให้ความสำคัญต่อความเป็นส่วนตัวของท่าน ข้อมูลส่วนบุคคลที่ท่านกรอก (เช่น ชื่อ, เบอร์โทร, อีเมล, รูปถ่าย และข้อมูลการทำงาน) จะถูกจัดเก็บและแสดงผลบนแพลตฟอร์มเพื่อประโยชน์ในการติดต่อประสานงานหางานเท่านั้น ท่านสามารถแก้ไขหรือลบโปรไฟล์ของท่านได้ตลอดเวลาผ่านทางเมนูโปรไฟล์
-        </Text>
-
-        <Text style={{ color: C.text, fontWeight: '700', fontSize: 15, marginBottom: 8 }}>3. กฎระเบียบการใช้งานเนื้อหา (User Content)</Text>
-        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16, lineHeight: 20 }}>
-          ห้ามผู้ใช้งานโพสต์ข้อมูลเท็จ ภาพลามกอนาจาร เนื้อหาที่ผิดกฎหมาย หรือละเมิดลิขสิทธิ์ผู้อื่น ทางผู้ดูแลระบบ (Admin) มีสิทธิ์ในการลบโปรไฟล์หรือระงับบัญชีผู้ใช้ทันทีหากพบการกระทำผิดเงื่อนไขโดยไม่ต้องแจ้งให้ทราบล่วงหน้า
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -470,10 +482,7 @@ function FeedbackScreen({ lang, C, session, onBack }) {
   const [sending, setSending] = useState(false);
 
   async function send() {
-    if (!message.trim()) {
-      showAlert(t.alert, 'กรุณากรอกข้อความ');
-      return;
-    }
+    if (!message.trim()) { showAlert(t.alert, 'กรุณากรอกข้อความ'); return; }
     setSending(true);
     try {
       const { error } = await supabase.from('feedback').insert([{
@@ -502,12 +511,9 @@ function FeedbackScreen({ lang, C, session, onBack }) {
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
-        <Text style={{ color: C.muted, fontSize: 13, marginBottom: 16 }}>{t.feedbackDesc}</Text>
-
         <TextInput placeholder={t.feedbackName} placeholderTextColor={C.muted} value={name} onChangeText={setName} style={inputStyle} />
         <TextInput placeholder={t.feedbackContact} placeholderTextColor={C.muted} value={contact} onChangeText={setContact} style={inputStyle} />
         <TextInput placeholder={t.feedbackMsg} placeholderTextColor={C.muted} value={message} onChangeText={setMessage} multiline numberOfLines={5} style={[inputStyle, { height: 120, textAlignVertical: 'top' }]} />
-
         <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 10 }]} onPress={send} disabled={sending}>
           <Text style={[s.btnText, { color: C.bg }]}>{sending ? t.saving : t.sendFeedback}</Text>
         </Pressable>
@@ -563,15 +569,11 @@ function AuthScreen({ lang, C, onBack, onDone }) {
         </View>
       </View>
       <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }} keyboardShouldPersistTaps="handled">
-        <TextInput placeholder={t.email} placeholderTextColor={C.muted} value={email} onChangeText={setEmail}
-          autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={inputStyle} />
-        <TextInput placeholder={t.password} placeholderTextColor={C.muted} value={password} onChangeText={setPassword}
-          secureTextEntry autoCapitalize="none" style={inputStyle} />
-
+        <TextInput placeholder={t.email} placeholderTextColor={C.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={inputStyle} />
+        <TextInput placeholder={t.password} placeholderTextColor={C.muted} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={inputStyle} />
         <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 6 }]} onPress={submit} disabled={busy}>
           <Text style={[s.btnText, { color: C.bg }]}>{busy ? t.saving : (mode === 'login' ? t.loginTitle : t.signupTitle)}</Text>
         </Pressable>
-
         <Pressable onPress={() => setMode(mode === 'login' ? 'signup' : 'login')} style={{ alignItems: 'center', marginTop: 12 }}>
           <Text style={{ color: C.text, fontWeight: '500', fontSize: 13, textDecorationLine: 'underline' }}>{mode === 'login' ? t.toSignup : t.toLogin}</Text>
         </Pressable>
@@ -582,7 +584,7 @@ function AuthScreen({ lang, C, onBack, onDone }) {
 
 const EMPTY_FORM = { name: '', english_name: '', english_skill: 'None', experience: '', rate: '', province: '', phone: '', email: '', line_id: '', skills: '', description: '', avatar: '' };
 
-function MeScreen({ lang, C, session, onBack, goToPolicy }) {
+function MeScreen({ lang, C, session, onBack }) {
   const t = T[lang];
   const L = useLayout();
   const userId = session.user.id;
@@ -590,6 +592,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [isEditing, setIsEditing] = useState(false);
   const [profileId, setProfileId] = useState(null);
   const [f, setF] = useState(EMPTY_FORM);
+  const [savedAvatar, setSavedAvatar] = useState('');
   const [dept, setDept] = useState('Direction');
   const [selectedPositions, setSelectedPositions] = useState([]);
   const [customPos, setCustomPos] = useState('');
@@ -597,8 +600,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const [hidden, setHidden] = useState(false);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState(null);
-
-  const [modalType, setModalType] = useState(null); // 'provMe' | 'engMe'
+  const [showPolicy, setShowPolicy] = useState(false);
+  const [modalType, setModalType] = useState(null);
 
   const up = (key) => (value) => setF((prev) => ({ ...prev, [key]: value }));
 
@@ -629,10 +632,10 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         description: data.description || '',
         avatar: data.avatar || '',
       });
+      setSavedAvatar(data.avatar || '');
       setHidden(!!data.is_hidden);
       setConsent(true);
     } else if (!error) {
-      // ยังไม่มีโปรไฟล์ → เข้าโหมดสร้างทันที
       setIsEditing(true);
     }
     setLoadingProfile(false);
@@ -645,7 +648,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.5,
+        quality: 0.8,
       });
       if (!result.canceled) up('avatar')(result.assets[0].uri);
     } catch (e) {
@@ -656,14 +659,17 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   async function uploadImageIfNeeded(uri) {
     if (!uri || uri.startsWith('http')) return uri;
     try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
-      const isPng = blob.type === 'image/png' || uri.toLowerCase().endsWith('.png');
-      const ext = isPng ? 'png' : 'jpg';
-      const fileName = `${userId}-${Date.now()}.${ext}`;
+      const resized = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: 130 } }],
+        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      const arrayBuffer = await fetch(resized.uri).then((r) => r.arrayBuffer());
+      const fileName = `${userId}/${Date.now()}.jpg`;
 
-      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, {
-        contentType: isPng ? 'image/png' : 'image/jpeg',
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, arrayBuffer, {
+        contentType: 'image/jpeg',
+        cacheControl: '31536000',
         upsert: true
       });
       if (uploadError) throw uploadError;
@@ -671,8 +677,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
       const { data } = supabase.storage.from('avatars').getPublicUrl(fileName);
       return data.publicUrl;
     } catch (e) {
-      console.log('Upload image error:', e.message);
-      // ไม่ส่ง path ในเครื่องกลับไปบันทึกลงฐานข้อมูล
       throw new Error(`${t.uploadFail}\n${e.message}`);
     }
   }
@@ -710,9 +714,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         ? await supabase.from('crew_profiles').update(payload).eq('id', profileId)
         : await supabase.from('crew_profiles').insert([payload]);
 
-      if (error) {
-        showAlert('Supabase Error', `${error.code || ''}\n${error.message}`);
-        return;
+      if (error) { showAlert('Supabase Error', `${error.code || ''}\n${error.message}`); return; }
+
+      if (savedAvatar && savedAvatar !== avatarUrl) {
+        const oldPath = pathFromPublicUrl(savedAvatar);
+        if (oldPath) await supabase.storage.from('avatars').remove([oldPath]);
       }
 
       setIsEditing(false);
@@ -731,6 +737,8 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         text: t.del, style: 'destructive', onPress: async () => {
           const { error } = await supabase.from('crew_profiles').delete().eq('id', profileId);
           if (error) { showAlert('Supabase Error', error.message); return; }
+          const oldPath = pathFromPublicUrl(savedAvatar);
+          if (oldPath) await supabase.storage.from('avatars').remove([oldPath]);
           onBack();
         }
       },
@@ -756,7 +764,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
   const engListMe = ENGLISH_LEVELS;
   const allPosDisplay = selectedPositions.join(', ');
 
-  // --- VIEW MODE (นามบัตรดิจิทัล แบบกะทัดรัด) ---
   if (!isEditing) {
     return (
       <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
@@ -768,14 +775,11 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         </View>
         <ScrollView contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}>
           <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
-            {/* ลายน้ำสีส้มตรงกลาง */}
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
               <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
               <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
             </View>
-
             <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
-              {/* ฝั่งซ้าย: ข้อมูล */}
               <View style={{ flex: 1, paddingRight: 10 }}>
                 <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{f.experience || 0} {t.yrs}</Text></Text>
                 <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.rate}: <Text style={{ color: C.text }}>{fmtMoney(f.rate, lang)}</Text></Text>
@@ -786,8 +790,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
                 {!!f.english_skill && f.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{f.english_skill}</Text></Text>}
                 {!!f.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{f.skills}</Text></Text>}
               </View>
-
-              {/* ฝั่งขวา: รูป ชื่อ ตำแหน่ง */}
               <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
                 <Pressable onPress={() => { if (f.avatar) setPreview(f.avatar); }}>
                   <Avatar uri={f.avatar} name={f.name} size={50} C={C} />
@@ -805,25 +807,24 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
             <Pressable style={[s.btn, { backgroundColor: C.text, marginTop: 16 }]} onPress={() => setIsEditing(true)}>
               <Text style={[s.btnText, { color: C.bg }]}>{t.editProfile}</Text>
             </Pressable>
-
-            <Pressable onPress={goToPolicy} style={{ alignItems: 'center', marginTop: 8, marginBottom: 8 }}>
+            <Pressable onPress={() => setShowPolicy(true)} style={{ alignItems: 'center', marginTop: 8, marginBottom: 8 }}>
               <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
             </Pressable>
-
             <Pressable style={[s.btn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: C.line, marginTop: 4, marginBottom: 16 }]} onPress={logout}>
               <Text style={[s.btnText, { color: C.text }]}>{t.logout}</Text>
             </Pressable>
-
             <Text style={{ color: C.muted, fontSize: 11, textAlign: 'center', letterSpacing: 0.5 }}>{t.loggedInAs} {session.user.email}</Text>
           </View>
         </ScrollView>
 
         <ImagePreview uri={preview} onClose={() => setPreview(null)} C={C} hint={t.tapToClose} />
+        <Modal visible={showPolicy} animationType="slide" onRequestClose={() => setShowPolicy(false)}>
+          <PolicyScreen lang={lang} C={C} onBack={() => setShowPolicy(false)} />
+        </Modal>
       </SafeAreaView>
     );
   }
 
-  // --- EDIT MODE ---
   return (
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
@@ -890,7 +891,6 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
         <TextInput placeholder={t.lineId} placeholderTextColor={C.muted} value={f.line_id} onChangeText={up('line_id')} style={inputStyle} />
         <TextInput placeholder={t.skills} placeholderTextColor={C.muted} value={f.skills} onChangeText={up('skills')} style={inputStyle} />
 
-        {/* ช่อง description (แสดงเฉพาะหน้าโปรไฟล์) */}
         <TextInput
           placeholder={t.descriptionPlaceholder}
           placeholderTextColor={C.muted}
@@ -912,7 +912,7 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
           <Switch value={consent} onValueChange={setConsent} trackColor={{ false: C.line, true: C.text }} />
           <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={{ color: C.muted, fontSize: 12 }}>{t.consentText}</Text>
-            <Pressable onPress={goToPolicy} style={{ marginTop: 2 }}>
+            <Pressable onPress={() => setShowPolicy(true)} style={{ marginTop: 2 }}>
               <Text style={{ color: C.text, fontSize: 11, textDecorationLine: 'underline' }}>{t.policyTitle}</Text>
             </Pressable>
           </View>
@@ -931,6 +931,9 @@ function MeScreen({ lang, C, session, onBack, goToPolicy }) {
 
       <SelectionModal visible={modalType === 'engMe'} title={t.engSkillLabel} data={engListMe} selected={f.english_skill} onSelect={up('english_skill')} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'provMe'} title={t.pickProvince} data={provinceListMe} selected={f.province} onSelect={up('province')} onClose={() => setModalType(null)} C={C} />
+      <Modal visible={showPolicy} animationType="slide" onRequestClose={() => setShowPolicy(false)}>
+        <PolicyScreen lang={lang} C={C} onBack={() => setShowPolicy(false)} />
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -970,12 +973,10 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
         </View>
 
         <View style={[s.card, { borderColor: C.line, backgroundColor: C.cardBg, position: 'relative', overflow: 'hidden', padding: 16, maxWidth: 460, alignSelf: 'center', width: '100%', borderRadius: 4 }]}>
-          {/* ลายน้ำสีส้มตรงกลาง */}
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'center', alignItems: 'center', opacity: 0.08, zIndex: 0 }}>
             <Text style={{ fontSize: 24, fontWeight: '900', color: '#ff7a00', letterSpacing: 3, textAlign: 'center' }}>CREWBASE.TH</Text>
             <Text style={{ fontSize: 12, fontWeight: '600', color: '#ff7a00', letterSpacing: 2, marginTop: 2, textAlign: 'center' }}>ตลาดนัดคนกอง</Text>
           </View>
-
           <View style={[s.row, { position: 'relative', zIndex: 1, alignItems: 'center' }]}>
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.exp}: <Text style={{ color: C.text }}>{p.experience || 0} {t.yrs}</Text></Text>
@@ -987,7 +988,6 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
               {!!p.english_skill && p.english_skill !== 'None' && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>Eng Skill: <Text style={{ color: C.text }}>{p.english_skill}</Text></Text>}
               {!!p.skills && <Text style={[s.detail, { color: C.muted, fontSize: 12, marginBottom: 5 }]}>{t.skills}: <Text style={{ color: C.text }}>{p.skills}</Text></Text>}
             </View>
-
             <View style={{ width: 110, alignItems: 'center', justifyContent: 'center', borderLeftWidth: 1, borderLeftColor: C.line, paddingLeft: 10 }}>
               <Pressable onPress={() => { if (p.avatar) setPreview(p.avatar); }}>
                 <Avatar uri={p.avatar} name={p.name} size={50} C={C} />
@@ -1005,16 +1005,6 @@ function DetailScreen({ lang, C, id, crew, favorites, toggleFavorite, session, o
 
       <ImagePreview uri={preview} onClose={() => setPreview(null)} C={C} hint={t.tapToClose} />
     </SafeAreaView>
-  );
-}
-
-function Avatar({ uri, name, size, C, placeholder }) {
-  const style = { width: size, height: size, borderRadius: size / 2, alignSelf: 'center', borderWidth: 1, borderColor: C.line };
-  if (uri) return <Image source={{ uri }} style={style} />;
-  return (
-    <View style={[style, { backgroundColor: C.panel, justifyContent: 'center', alignItems: 'center' }]}>
-      <Text style={{ color: C.text, fontWeight: '600', fontSize: size / 3 }}>{placeholder || (name ? name[0] : '?')}</Text>
-    </View>
   );
 }
 
