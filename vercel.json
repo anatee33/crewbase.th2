@@ -1,7 +1,4 @@
 {
-  "framework": null,
-  "installCommand": "npm install --legacy-peer-deps && npx expo install react-dom react-native-web @expo/metro-runtime -- --legacy-peer-deps",
-  "buildCommand": "npx expo export --platform web",
-  "outputDirectory": "dist",
-  "rewrites": [{ "source": "/(.*)", "destination": "/" }]
+  "buildCommand": "npx @expo/cli export --platform web",
+  "outputDirectory": "dist"
 }
