@@ -480,15 +480,19 @@ export default function App() {
   const goHome = () => setScreen('home');
   const goHomeAndRefresh = () => { setScreen('home'); loadCrew(); };
 
-  if (screen === 'auth') return <AuthScreen lang={lang} C={C} onBack={goHome} onDone={goHomeAndRefresh} />;
-  if (screen === 'me' && session) return <MeScreen lang={lang} C={C} session={session} onBack={goHomeAndRefresh} />;
-  if (screen === 'feedback') return <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
-  if (screen === 'detail' && selectedId) return <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
+  // The home screen stays mounted underneath the other screens (they are drawn on top of it),
+  // so the list keeps its scroll position when you come back from a profile.
+  let overlay = null;
+  if (screen === 'auth') overlay = <AuthScreen lang={lang} C={C} onBack={goHome} onDone={goHomeAndRefresh} />;
+  else if (screen === 'me' && session) overlay = <MeScreen lang={lang} C={C} session={session} onBack={goHomeAndRefresh} />;
+  else if (screen === 'feedback') overlay = <FeedbackScreen lang={lang} C={C} session={session} onBack={goHome} />;
+  else if (screen === 'detail' && selectedId) overlay = <DetailScreen lang={lang} C={C} id={selectedId} crew={crew} favorites={favorites} toggleFavorite={toggleFavorite} session={session} onBack={goHome} />;
 
   const provinceList = [{ key: '', label: t.allProvinces }, ...PROVINCES.map(p => ({ key: p, label: lang === 'en' ? PROVINCES_MAP[p] : p }))];
   const engList = [{ key: '', label: t.allEng }, ...ENGLISH_LEVELS];
 
   return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <StatusBar style={C.isDark ? 'light' : 'dark'} />
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
@@ -586,6 +590,12 @@ export default function App() {
       <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
+    {overlay && (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, zIndex: 10 }]}>
+        {overlay}
+      </View>
+    )}
+    </View>
   );
 }
 
