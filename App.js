@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -379,6 +379,12 @@ export default function App() {
   const screenRef = useRef(screen);
   screenRef.current = screen;
 
+  // Scroll position of the home list, restored when you come back from another screen.
+  const prevScreenRef = useRef('home');
+  const savedWindowY = useRef(0); // web: the whole page scrolls
+  const listRef = useRef(null);
+  const listOffset = useRef(0); // native / inner-scroll layouts
+
   useEffect(() => {
     if (Platform.OS === 'web') document.title = 'Crewbase.th | ตลาดนัดคนกอง';
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -409,9 +415,21 @@ export default function App() {
   }, []);
 
   const go = (name) => {
-    if (Platform.OS === 'web' && name !== 'home') window.history.pushState({ screen: name }, '');
+    if (Platform.OS === 'web') {
+      if (screenRef.current === 'home') savedWindowY.current = window.scrollY || 0;
+      if (name !== 'home') window.history.pushState({ screen: name }, '');
+    }
     setScreen(name);
   };
+
+  // Back on the home screen: put the list back where it was.
+  useLayoutEffect(() => {
+    if (screen === 'home' && prevScreenRef.current !== 'home') {
+      if (Platform.OS === 'web') window.scrollTo(0, savedWindowY.current);
+      listRef.current?.scrollToOffset?.({ offset: listOffset.current, animated: false });
+    }
+    prevScreenRef.current = screen;
+  }, [screen]);
 
   // Loads every visible profile. Supabase returns at most 1000 rows per request, so page through.
   async function loadCrew() {
@@ -480,8 +498,8 @@ export default function App() {
   const goHome = () => setScreen('home');
   const goHomeAndRefresh = () => { setScreen('home'); loadCrew(); };
 
-  // The home screen stays mounted underneath the other screens (they are drawn on top of it),
-  // so the list keeps its scroll position when you come back from a profile.
+  // The home screen stays mounted (just hidden) while another screen is open,
+  // so the list and its filters are still there when you come back.
   let overlay = null;
   if (screen === 'auth') overlay = <AuthScreen lang={lang} C={C} onBack={goHome} onDone={goHomeAndRefresh} />;
   else if (screen === 'me' && session) overlay = <MeScreen lang={lang} C={C} session={session} onBack={goHomeAndRefresh} />;
@@ -493,6 +511,8 @@ export default function App() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+    {overlay && <View style={{ flex: 1 }}>{overlay}</View>}
+    <View style={{ flex: 1, display: overlay ? 'none' : 'flex' }}>
     <SafeAreaView style={[s.container, { backgroundColor: C.bg }]}>
       <StatusBar style={C.isDark ? 'light' : 'dark'} />
       <View style={[s.header, { backgroundColor: C.panel, borderBottomColor: C.line, paddingHorizontal: L.gutter }]}>
@@ -522,6 +542,9 @@ export default function App() {
       </View>
 
       <FlatList
+        ref={listRef}
+        onScroll={(e) => { if (screenRef.current === 'home') listOffset.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={16}
         data={list}
         keyExtractor={(p) => String(p.id)}
         contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: L.gutter, maxWidth: MAX_W + (L.gutter * 2), alignSelf: 'center', width: '100%' }}
@@ -590,11 +613,7 @@ export default function App() {
       <SelectionModal visible={modalType === 'province'} title={t.pickProvince} data={provinceList} selected={provFilter} onSelect={setProvFilter} onClose={() => setModalType(null)} C={C} />
       <SelectionModal visible={modalType === 'eng'} title={t.engSkillLabel} data={engList} selected={engFilter} onSelect={setEngFilter} onClose={() => setModalType(null)} C={C} />
     </SafeAreaView>
-    {overlay && (
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, zIndex: 10 }]}>
-        {overlay}
-      </View>
-    )}
+    </View>
     </View>
   );
 }
