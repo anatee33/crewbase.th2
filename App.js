@@ -125,7 +125,8 @@ const T = {
     feedbackName: 'Name (Optional)', feedbackContact: 'Contact (Optional)',
     feedbackMsg: 'Message *', sendFeedback: 'Send', feedbackSuccess: 'Thank you for your feedback!',
     policyTitle: 'Terms & Privacy Policy', tapToClose: 'Tap anywhere to close',
-    uploadFail: 'Photo upload failed. Please try again.'
+        uploadFail: 'Photo upload failed. Please try again.',
+    positionRequired: 'Please select at least one position.'
   },
   th: {
     subtitle: 'ตลาดนัดคนกอง', myProfile: 'โปรไฟล์', login: 'เข้าสู่ระบบ',
@@ -158,7 +159,8 @@ const T = {
     feedbackName: 'ชื่อ (ไม่บังคับ)', feedbackContact: 'ช่องทางติดต่อ (ไม่บังคับ)',
     feedbackMsg: 'ข้อความ *', sendFeedback: 'ส่งข้อความ', feedbackSuccess: 'ส่งข้อความเรียบร้อย ขอบคุณครับ',
     policyTitle: 'เงื่อนไขและนโยบายความเป็นส่วนตัว', tapToClose: 'แตะที่ใดก็ได้เพื่อปิด',
-    uploadFail: 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+        uploadFail: 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+    positionRequired: 'กรุณาเลือกตำแหน่งอย่างน้อย 1 ตำแหน่ง'
   }
 };
 
