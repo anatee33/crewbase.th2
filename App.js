@@ -227,26 +227,41 @@ function useLayout() {
 
 // ---------- shared components ----------
 function SelectionModal({ visible, title, data, selected, onSelect, onClose, C }) {
-  if (!visible) return null;
+  const { height } = useWindowDimensions();
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: 20 }]}>
-      <View style={{ backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, width: '100%', maxWidth: 450, maxHeight: '80%', padding: 20 }}>
-        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
-          <Text style={[s.h1, { color: C.text }]}>{title}</Text>
-          <Pressable onPress={onClose}><Text style={{ color: C.text, fontWeight: '700', fontSize: 16 }}>✕</Text></Pressable>
-        </View>
-        <ScrollView>
-          {data.map((item) => {
-            const isActive = selected === item.key;
-            return (
-              <Pressable key={item.key} onPress={() => { onSelect(item.key); onClose(); }} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: isActive ? C.text : 'transparent', paddingHorizontal: 8 }}>
-                <Text style={{ color: isActive ? C.bg : C.text, fontWeight: isActive ? '600' : '400', fontSize: 14 }}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-    </View>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        onPress={onClose}
+        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 }}
+      >
+        {/* Pressable ว่างๆ กันไม่ให้แตะในกล่องแล้วปิดโดยไม่ตั้งใจ */}
+        <Pressable
+          onPress={() => {}}
+          style={{ backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, width: '100%', maxWidth: 450, maxHeight: height * 0.8, padding: 20 }}
+        >
+          <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
+            <Text style={[s.h1, { color: C.text }]}>{title}</Text>
+            <Pressable onPress={onClose} hitSlop={12}>
+              <Text style={{ color: C.text, fontWeight: '700', fontSize: 16 }}>✕</Text>
+            </Pressable>
+          </View>
+          <ScrollView>
+            {data.map((item) => {
+              const isActive = selected === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => { onSelect(item.key); onClose(); }}
+                  style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: isActive ? C.text : 'transparent', paddingHorizontal: 8 }}
+                >
+                  <Text style={{ color: isActive ? C.bg : C.text, fontWeight: isActive ? '600' : '400', fontSize: 14 }}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
