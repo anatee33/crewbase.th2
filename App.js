@@ -889,6 +889,7 @@ function MeScreen({ lang, C, session, onBack }) {
 
   async function save() {
     if (!f.name.trim()) { showAlert(t.alert, t.nameRequired); return; }
+    if (![...selectedPositions, customPos.trim()].some(Boolean)) { showAlert(t.alert, t.positionRequired); return; }
     if (!consent) { showAlert(t.alert, t.consentRequired); return; }
 
     setSaving(true);
